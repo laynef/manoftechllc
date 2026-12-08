@@ -1,0 +1,16 @@
+{
+  "name": "Man Of Tech LLC",
+  "short_name": "Man Of Tech",
+  "description": "Official product catalog, customer support, and legal policies for Man Of Tech LLC — software, AI tools, digital books, and architectural 3D prints.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#1d4ed8",
+  "icons": [
+    {
+      "src": "/assets/brand/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
