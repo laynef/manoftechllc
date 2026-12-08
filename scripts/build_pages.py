@@ -19,6 +19,7 @@ def page_shell(
     prefix: str,
     body_html: str,
     script_entry: str,
+    extra_head: str = "",
 ) -> str:
     def nav_attr(key: str) -> str:
         return ' aria-current="page"' if active_nav == key else ""
@@ -39,8 +40,9 @@ def page_shell(
   <meta property="og:title" content="{title}">
   <meta property="og:description" content="{description}">
   <meta property="og:url" content="https://manoftechllc.com{canonical}">
+  {extra_head}
   <link rel="stylesheet" href="{prefix}css/styles.css">
-  {f'<link rel="preload" as="fetch" href="{prefix}data/catalog.json" crossorigin>' if active_nav == "home" else ""}
+  {f'<link rel="preload" as="fetch" href="{prefix}data/catalog.json" crossorigin>' if canonical == "/" else ""}
 </head>
 <body>
   <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
@@ -121,6 +123,7 @@ def page_shell(
             <li><a href="{prefix}index.html#software">Software, AI &amp; IDE Plugins</a></li>
             <li><a href="{prefix}index.html#books">Books, Bibles &amp; Digital Libraries</a></li>
             <li><a href="{prefix}index.html#prints">ForgeLayer Studio 3D Prints</a></li>
+            <li><a href="{prefix}markets/">All Product URLs &amp; Redirects Directory</a></li>
             <li><a href="https://localkeep.ai" target="_blank" rel="noopener">Local Keep AI Platform</a></li>
           </ul>
         </div>
@@ -159,6 +162,7 @@ def build_home(counts: dict) -> str:
         <p data-i18n="heroBody">Every product from Man Of Tech LLC in one permanent, non-Google, free-hosted storefront—localized for your language and country by default.</p>
         <div class="hero-actions">
           <a class="btn btn-primary" href="#catalog" data-i18n="ctaBrowse">Browse All Products</a>
+          <a class="btn btn-secondary" href="markets/">All Market URLs &amp; Redirects</a>
           <a class="btn btn-secondary" href="support/" data-i18n="ctaSupport">Customer Support</a>
           <button type="button" class="btn btn-secondary" id="open-cart-btn">
             <span data-i18n="viewCart">3D Print Order Cart</span> (<span id="cart-count">0</span>)
@@ -197,11 +201,12 @@ def build_home(counts: dict) -> str:
 
     <section class="holiday-bar" aria-label="Christmas 2026 Holiday Sale">
       <div>
-        <strong>Christmas 2026 Gift Event · Order by Dec 18 for US 3D Print Delivery</strong>
-        <p>Save ~10% on ready-to-ship Holiday &amp; Desk 3D Print Gift Bundles (Cards, Apple Pay, Klarna, Afterpay, Affirm &amp; Cash App), or send Digital Books &amp; AI tools worldwide through Christmas Day with instant delivery.</p>
+        <strong>Christmas 2026 Sale · Use Code <code>XMAS20</code> for 20% OFF + Free US Shipping</strong>
+        <p>Order physical 3D-printed gifts &amp; Holiday Bundles by Dec 17 with Free Standard US Shipping or optional $9.95 Priority Christmas Rush (Apple Pay, Klarna, Afterpay, Affirm, Cash App &amp; Cards), or download STL Packs, Books &amp; AI tools 24/7 right through Christmas Day.</p>
       </div>
       <div class="holiday-actions">
-        <button type="button" class="btn btn-primary" data-jump-gift="bundle">Shop Gift Bundles</button>
+        <button type="button" class="btn btn-primary" id="copy-xmas-code-btn" data-promo="XMAS20">Copy Code: XMAS20 (20% Off)</button>
+        <button type="button" class="btn btn-secondary" data-jump-gift="bundle">Shop Holiday Bundles</button>
         <button type="button" class="btn btn-secondary" data-jump-gift="stripe-instant">1-Click Checkout</button>
       </div>
     </section>
@@ -220,8 +225,8 @@ def build_home(counts: dict) -> str:
 
       <div id="gift-filter-bar" class="gift-chips" role="group" aria-label="Holiday gift collections">
         <button type="button" class="gift-chip" data-gift="all" aria-pressed="true">All Items</button>
-        <button type="button" class="gift-chip" data-gift="bundle" aria-pressed="false">Holiday Gift Bundles (Save 10%+)</button>
-        <button type="button" class="gift-chip" data-gift="stripe-instant" aria-pressed="false">1-Click Stripe Checkout</button>
+        <button type="button" class="gift-chip" data-gift="bundle" aria-pressed="false">Holiday Gift Bundles (Up to 20% Off)</button>
+        <button type="button" class="gift-chip" data-gift="stripe-instant" aria-pressed="false">1-Click Stripe Checkout (75 Links)</button>
         <button type="button" class="gift-chip" data-gift="under-20" aria-pressed="false">Under $20 Stocking Stuffers</button>
         <button type="button" class="gift-chip" data-gift="holiday-gift" aria-pressed="false">Christmas &amp; Gift Picks</button>
         <button type="button" class="gift-chip" data-gift="instant-digital" aria-pressed="false">Instant Digital Delivery</button>
@@ -703,18 +708,11 @@ def main() -> None:
         "User-agent: *\nAllow: /\nSitemap: https://manoftechllc.com/sitemap.xml\n",
         encoding="utf-8",
     )
-    (ROOT / "sitemap.xml").write_text(
-        """<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://manoftechllc.com/</loc><priority>1.0</priority></url>
-  <url><loc>https://manoftechllc.com/support/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/privacy/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/terms/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/refunds/</loc><priority>0.7</priority></url>
-</urlset>
-""",
-        encoding="utf-8",
-    )
+
+    import sys as _sys  # noqa: PLC0415
+    _sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import build_product_routes  # noqa: PLC0415
+    build_product_routes.generate_all_routes(catalog, page_shell)
     print("Generated all pages, sitemap.xml, robots.txt, and .nojekyll")
 
 

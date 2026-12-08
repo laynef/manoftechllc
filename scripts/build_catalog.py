@@ -38,6 +38,9 @@ LIVE_CSV = resolve_latest_live_csv()
 PRINTS_JSON = (
     Path.home() / "Documents" / "3-D Printed Items" / "3d_print_shop" / "catalog" / "products.json"
 )
+DIGITAL_PRINTS_JSON = (
+    Path.home() / "Documents" / "3-D Printed Items" / "3d_print_shop" / "catalog" / "digital_products.json"
+)
 STRIPE_EXPORT_JSON = (
     Path.home() / "Documents" / "3-D Printed Items" / "3d_print_shop" / "marketing_assets" / "exports" / "stripe_products.json"
 )
@@ -213,6 +216,40 @@ def build_books_catalog() -> list[dict]:
             b["description"] = CUSTOM_BOOK_COPY[b["id"]]
         elif not raw_desc or any(m in low for m in internal_markers):
             b["description"] = f"{b['title']} — {b['format']} ({b.get('languageLabel') or 'Multilingual'})."
+
+    # Link sibling editions (Payhip + Amazon Kindle + Books2Read) across same normalized book title
+    def _norm_book(t: str) -> str:
+        t = re.sub(r"\(.*?\)", "", t).casefold()
+        return re.sub(r"[^a-z0-9]+", " ", t).strip()
+
+    groups: dict[str, list[dict]] = {}
+    for b in books:
+        groups.setdefault(_norm_book(b["title"]), []).append(b)
+    for b in books:
+        grp = groups.get(_norm_book(b["title"]), [b])
+        links: list[dict] = []
+        seen_u: set[str] = set()
+        # Own primary link first
+        primary_lbl = (
+            "Payhip Instant Download" if b["platform"] == "Payhip"
+            else ("Amazon Kindle Store" if b["platform"] == "Amazon Kindle" else "Books2Read (Apple/Kobo/B&N)")
+        )
+        links.append({"label": primary_lbl, "url": b["url"], "type": b["platform"].split()[0].lower()})
+        seen_u.add(b["url"])
+        for sib in grp:
+            if sib["url"] in seen_u:
+                continue
+            seen_u.add(sib["url"])
+            lbl = (
+                "Payhip Instant Download" if sib["platform"] == "Payhip"
+                else ("Amazon Kindle Store" if sib["platform"] == "Amazon Kindle" else "Books2Read (Apple/Kobo/B&N)")
+            )
+            entry_l: dict = {"label": lbl, "url": sib["url"], "type": sib["platform"].split()[0].lower()}
+            if sib.get("asin"):
+                entry_l["asin"] = sib["asin"]
+            links.append(entry_l)
+        b["links"] = links
+
     books.sort(key=lambda x: (-x["priceUsd"], x["title"].casefold()))
     return books
 
@@ -265,6 +302,36 @@ def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
 
     # Feature Holiday & Desk Stripe Bundles first with composite multi-SKU galleries
     bundle_meta = {
+        "BUNDLE-XMAS-STOCKING": {
+            "category": "Holiday & Winter Gift Bundles",
+            "desc": "4-Pack Viral Christmas Stocking Stuffer Bundle: Secret Gift-Card Puzzle Box (BLK-MAZEBOX-21) + Pass-Through Vortex Cone (BLK-VORTEX-01) + Articulated Flexi Dragon (BLK-FLEX-REX) + Knurled Cryptex (BLK-CRYPTEX-14). Save 20% + stack XMAS20.",
+            "note": "Save ~20% vs single items · Stack XMAS20 for extra 20% off",
+        },
+        "BUNDLE-XMAS-COZY": {
+            "category": "Holiday & Winter Gift Bundles",
+            "desc": "Cozy Holiday Home & Host 3-Pack: Modern Twisted Spiral Holiday Tree (BLK-XMAS-06) + 95mm Fluted Planter Pot (BLK-WAVE-05) + 4-Piece Hex Coasters (BLK-COAST-25). Save 20% + stack XMAS20.",
+            "note": "Save ~20% vs single items · Stack XMAS20 for extra 20% off",
+        },
+        "BUNDLE-XMAS-TREE-ORNAMENTS": {
+            "category": "Holiday & Winter Gift Bundles",
+            "desc": "Winter Holiday Tree & Snowflake Ornament Set: Modern Twisted Holiday Tree (BLK-XMAS-06) + Faceted Winter Snowflake Ornament 6-Pack (BLK-SNOW-6PK). Save ~15% + stack XMAS20.",
+            "note": "Save ~15% vs single items · Stack XMAS20 at checkout",
+        },
+        "BUNDLE-XMAS-APPLE-WFH": {
+            "category": "Workspace & Desk Gift Bundles",
+            "desc": "Apple 3-in-1 & Desk Command Holiday Bundle: 3-in-1 Phone, Watch & Earbuds Tree Stand (BLK-APL-3IN1) + 5-Slot Cable Anchor (BLK-CABLE-01) + Modular 3x2 EDC Valet & Gridfinity Tray (BLK-GRID-04). Save ~14% + stack XMAS20.",
+            "note": "Save ~14% vs single items · Top Apple & WFH gift set",
+        },
+        "BUNDLE-XMAS-NASA-SPACE": {
+            "category": "NASA & Aerospace Gift Bundles",
+            "desc": "Space Explorer NASA Collector 3-Pack: Saturn V Silhouette Tower (BLK-NASA-SAT) + NASA Hubble 1:120 Model (BLK-NASA-HUB) + Lunar Crater Coaster Pair (BLK-NASA-MOON). Save ~15% + stack XMAS20.",
+            "note": "Save ~15% vs single items · NASA collector holiday box",
+        },
+        "BUNDLE-XMAS-RPG-GAME": {
+            "category": "Gaming & Battlestation Bundles",
+            "desc": "Tabletop RPG & Card Gamer Gift Set: Baffle RPG Dice Tower + Tray (BLK-CASTLE-TOW) + 100-Card TCG Deck Box (BLK-DECK-26) + Dual 0-99 Rotary Health Counter Dial (BLK-LIFE-DIAL). Save ~15% + stack XMAS20.",
+            "note": "Save ~15% vs single items · Ultimate gamer & D&D gift",
+        },
         "BUNDLE-HOLIDAY-2PK": {
             "category": "Holiday & Winter Gift Bundles",
             "desc": "2-piece Matte Black PLA Holiday Shelf Pair: 95mm Fluted Ribbed Planter Pot (BLK-WAVE-05) + 125mm Modern Twisted Spiral Holiday Tree (BLK-XMAS-06). Save ~10% and ship together in 1 box with instant Stripe Checkout.",
@@ -353,11 +420,54 @@ def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
             entry["links"] = [{"label": "Buy Now · Stripe Checkout", "url": pl_url, "type": "stripe"}]
         out.append(entry)
 
-    # Prioritize Gift Bundles, Stripe Instant-Checkout Bestsellers, Holiday SKUs, then Stock
+    # Also include Instant Digital STL/3MF Creator Packs from digital_products.json
+    if DIGITAL_PRINTS_JSON.exists():
+        dig_raw = json.loads(DIGITAL_PRINTS_JSON.read_text(encoding="utf-8"))
+        for d in dig_raw.get("digital_products", []):
+            dsku = str(d.get("sku") or "").strip()
+            pl_url = str(d.get("stripe_payment_link") or stripe_by_sku.get(dsku) or "").strip()
+            if not dsku or not pl_url.startswith("https://buy.stripe.com/"):
+                continue
+            inc_imgs = [
+                f"assets/prints/{inc}.webp"
+                for inc in (d.get("included_skus") or [])
+                if (ASSETS_PRINTS / f"{inc}.webp").exists()
+            ]
+            gallery = list(dict.fromkeys([*inc_imgs, phase1_render, *shared_studio]))
+            gallery = [x for x in gallery if x]
+            dentry = {
+                "id": f"print-{dsku.lower()}",
+                "sku": dsku,
+                "division": "prints",
+                "title": d.get("name") or dsku,
+                "category": d.get("category", "Digital STL Instant Downloads"),
+                "filament": d.get("filament", "Digital STL/3MF Instant Download"),
+                "phase": 0,
+                "isDigital": True,
+                "fulfillmentType": "digital",
+                "availableNow": True,
+                "priceUsd": float(d.get("retail_price", 0.0)),
+                "bundleNote": d.get("bundle_note", "Instant Digital STL + 3MF ZIP · No Shipping Wait"),
+                "description": d.get("short_desc", ""),
+                "dims": "Digital STL + 3MF Instant Download",
+                "tags": [*list(d.get("tags", [])), "digital", "stl", "instant delivery"],
+                "image": gallery[0] if gallery else phase1_render,
+                "gallery": gallery,
+                "language": "multi",
+                "regions": "global",
+                "status": "in_stock",
+                "stripeUrl": pl_url,
+                "url": pl_url,
+                "links": [{"label": "Buy STL Pack · Instant Download", "url": pl_url, "type": "stripe"}],
+            }
+            out.append(dentry)
+
+    # Prioritize Gift Bundles, Stripe Instant-Checkout Bestsellers, Digital STL Packs, Holiday SKUs, then Stock
     out.sort(key=lambda x: (
         not bool(x.get("isBundle")),
+        not bool(x.get("isDigital")),
         not bool(x.get("stripeUrl")),
-        not any(w in (x["title"] + " " + x["sku"]).lower() for w in ("xmas", "holiday", "snow", "3in1", "candle", "castle", "moon", "flex", "ctrl")),
+        not any(w in (x["title"] + " " + x["sku"]).lower() for w in ("xmas", "holiday", "snow", "3in1", "nasa", "castle", "flex", "vortex", "mazebox", "cryptex")),
         not bool(x.get("availableNow")),
     ))
     return out
@@ -826,9 +936,13 @@ def main() -> None:
             gtags.add("under-20")
         if any(k in text_hay for k in holiday_kws) or item.get("isBundle") or item.get("stripeUrl"):
             gtags.add("holiday-gift")
-        if item.get("division") in ("books", "software"):
+        if item.get("division") in ("books", "software") or item.get("isDigital"):
             gtags.add("instant-digital")
         item["giftTags"] = sorted(gtags)
+        item["detailPath"] = f"p/{item['id']}/"
+        item["redirectPath"] = f"go/{item['id']}/"
+        if item.get("sku"):
+            item["skuRedirectPath"] = f"go/{item['sku'].lower()}/"
     print_fallback = [
         x for x in [
             studio_map.get("shop_hero_banner", ""),

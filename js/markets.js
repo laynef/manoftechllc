@@ -1,0 +1,139 @@
+import { initLocaleControls, initResponsiveNavbar } from "./i18n.js";
+
+export async function initMarketsDirectory(rootPrefix = "") {
+  initResponsiveNavbar();
+  initLocaleControls();
+
+  const listEl = document.getElementById("markets-list");
+  const countEl = document.getElementById("markets-count");
+  const searchEl = document.getElementById("markets-search");
+  const divEl = document.getElementById("markets-division");
+  if (!listEl) return;
+
+  let records = [];
+  const state = { query: "", division: "" };
+
+  const render = () => {
+    const q = state.query.trim().toLowerCase();
+    const filtered = records.filter((r) => {
+      if (state.division && r.division !== state.division) return false;
+      if (!q) return true;
+      const hay = `${r.id} ${r.sku || ""} ${r.title} ${r.detailUrl} ${r.primaryRedirectUrl} ${(r.aliasRedirects || []).join(" ")} ${(r.markets || []).map((m) => `${m.label} ${m.targetUrl} ${m.redirectUrl}`).join(" ")}`.toLowerCase();
+      return hay.includes(q);
+    });
+
+    if (countEl) countEl.textContent = `${filtered.length} of ${records.length} products shown`;
+    listEl.replaceChildren();
+    const frag = document.createDocumentFragment();
+
+    for (const r of filtered.slice(0, 120)) {
+      const card = document.createElement("article");
+      card.className = "info-card link-dir-card";
+
+      const head = document.createElement("div");
+      head.className = "link-dir-head";
+
+      if (r.image) {
+        const thumb = document.createElement("img");
+        thumb.src = `${rootPrefix}${r.image}`;
+        thumb.alt = r.title;
+        thumb.width = 64;
+        thumb.height = 64;
+        thumb.loading = "lazy";
+        thumb.className = "link-dir-thumb";
+        head.append(thumb);
+      }
+
+      const info = document.createElement("div");
+      const h2 = document.createElement("h2");
+      const titleLink = document.createElement("a");
+      titleLink.href = `${rootPrefix}${r.detailPath}`;
+      titleLink.textContent = r.title;
+      h2.append(titleLink);
+
+      const meta = document.createElement("p");
+      meta.className = "card-meta";
+      meta.textContent = `${r.division.toUpperCase()}${r.sku ? ` · ${r.sku}` : ""} · ${r.imageCount} images · ${r.markets.length} market link(s)`;
+      info.append(h2, meta);
+      head.append(info);
+      card.append(head);
+
+      const dl = document.createElement("dl");
+      dl.className = "contact-list link-dir-urls";
+
+      const addUrlRow = (label, url) => {
+        const dt = document.createElement("dt");
+        dt.textContent = label;
+        const dd = document.createElement("dd");
+        const a = document.createElement("a");
+        a.href = url;
+        a.textContent = url.replace("https://manoftechllc.com", "");
+        if (!url.startsWith("https://manoftechllc.com")) {
+          a.target = "_blank";
+          a.rel = "noopener";
+          a.textContent = url;
+        }
+        const cp = document.createElement("button");
+        cp.type = "button";
+        cp.className = "btn-mini";
+        cp.textContent = "Copy";
+        cp.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(url);
+            cp.textContent = "Copied";
+            setTimeout(() => { cp.textContent = "Copy"; }, 1200);
+          } catch {
+            window.prompt("Copy URL:", url);
+          }
+        });
+        dd.append(a, cp);
+        dl.append(dt, dd);
+      };
+
+      addUrlRow("Product Detail Page", r.detailUrl);
+      addUrlRow("Primary Redirect URL", r.primaryRedirectUrl);
+      for (const alias of r.aliasRedirects || []) {
+        addUrlRow("Short SKU / Promo Redirect", alias);
+      }
+      for (const m of r.markets || []) {
+        addUrlRow(`${m.label} Redirect`, m.redirectUrl);
+        addUrlRow(`${m.label} Direct Market URL`, m.targetUrl);
+      }
+
+      card.append(dl);
+      frag.append(card);
+    }
+
+    if (filtered.length > 120) {
+      const note = document.createElement("p");
+      note.className = "card-meta";
+      note.textContent = `Showing first 120 results — filter by search or division, or download data/links.json for all ${filtered.length} products.`;
+      frag.append(note);
+    }
+    listEl.append(frag);
+  };
+
+  try {
+    const res = await fetch(`${rootPrefix}data/links.json`, { cache: "no-cache" });
+    if (res.ok) {
+      const json = await res.json();
+      records = json.products || [];
+      render();
+    }
+  } catch (err) {
+    if (countEl) countEl.textContent = `Unable to load directory: ${err.message}`;
+  }
+
+  if (searchEl) {
+    searchEl.addEventListener("input", () => {
+      state.query = searchEl.value;
+      render();
+    });
+  }
+  if (divEl) {
+    divEl.addEventListener("change", () => {
+      state.division = divEl.value;
+      render();
+    });
+  }
+}

@@ -6,6 +6,7 @@ import {
   localizeProductUrl,
   t,
 } from "./i18n.js";
+import { createSlideGallery, createVisualGrid, resolveGallery } from "./gallery.js";
 
 const PAGE_SIZE = 36;
 const LIVE_CACHE_KEY = "mot_live_feed_v2";
@@ -383,7 +384,7 @@ export async function initStorefront(rootPrefix = "") {
         else if (state.giftFilter === "stripe-instant" && !item.stripeUrl) return false;
         else if (state.giftFilter === "under-20" && !(Number(item.priceUsd) > 0 && Number(item.priceUsd) <= 20)) return false;
         else if (state.giftFilter === "holiday-gift" && !gtags.includes("holiday-gift")) return false;
-        else if (state.giftFilter === "instant-digital" && item.division === "prints") return false;
+        else if (state.giftFilter === "instant-digital" && item.division === "prints" && !item.isDigital) return false;
       }
       if (state.category && item.category !== state.category) return false;
       if (state.prodLang && (item.language || "multi") !== state.prodLang) return false;
@@ -398,136 +399,6 @@ export async function initStorefront(rootPrefix = "") {
       list.sort((a, b) => matchScore(b) - matchScore(a));
     }
     return list;
-  };
-
-  const resolveGallery = (item) => {
-    const raw = [];
-    if (Array.isArray(item.gallery)) raw.push(...item.gallery);
-    if (item.image) raw.push(item.image);
-    const divFallback = state.catalog?.fallbackGalleries?.[item.division]
-      || state.catalog?.fallbackGalleries?.software
-      || ["assets/studio/shop_hero_banner.webp", "assets/software/localkeep-hero.webp"];
-    const dedup = [...new Set(raw.filter(Boolean))];
-    for (const fb of divFallback) {
-      if (dedup.length >= 2) break;
-      if (fb && !dedup.includes(fb)) dedup.push(fb);
-    }
-    return dedup.length ? dedup : ["assets/studio/shop_hero_banner.webp"];
-  };
-
-  const buildSlideGallery = (item, { large = false, startIndex = 0, onOpenDetail = null, onSlideChange = null } = {}) => {
-    const slides = resolveGallery(item);
-    let idx = ((startIndex % slides.length) + slides.length) % slides.length;
-    const altBase = item.filament ? `${item.title} (${item.filament})` : item.title;
-    const fbImg = `${rootPrefix}${state.catalog?.fallbackGalleries?.[item.division]?.[0] || "assets/studio/shop_hero_banner.webp"}`;
-
-    const wrap = document.createElement("div");
-    wrap.className = `gallery-box${large ? " is-large" : ""}`;
-
-    const stage = document.createElement("div");
-    stage.className = "gallery-stage";
-
-    const trigger = document.createElement(large ? "div" : "button");
-    trigger.className = "gallery-stage-trigger";
-    if (!large) {
-      trigger.type = "button";
-      trigger.setAttribute("aria-label", `Inspect all ${slides.length} images for ${item.title}`);
-      trigger.addEventListener("click", () => {
-        if (onOpenDetail) onOpenDetail(idx);
-      });
-    }
-
-    const img = document.createElement("img");
-    img.className = "gallery-img";
-    img.width = large ? 800 : 520;
-    img.height = large ? 500 : 390;
-    img.loading = large ? "eager" : "lazy";
-    img.addEventListener("error", () => {
-      if (img.src !== fbImg) img.src = fbImg;
-    });
-    trigger.append(img);
-    stage.append(trigger);
-
-    const counter = document.createElement("span");
-    counter.className = "gallery-count";
-    stage.append(counter);
-
-    const thumbButtons = [];
-    const setSlide = (nextIdx) => {
-      idx = ((nextIdx % slides.length) + slides.length) % slides.length;
-      const src = `${rootPrefix}${slides[idx]}`;
-      img.src = src;
-      img.alt = `${altBase} — visual ${idx + 1} of ${slides.length}`;
-      counter.textContent = `${idx + 1} / ${slides.length}`;
-      thumbButtons.forEach((btn, bIdx) => {
-        if (bIdx === idx) {
-          btn.setAttribute("aria-current", "true");
-          if (large) btn.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
-        } else {
-          btn.removeAttribute("aria-current");
-        }
-      });
-      if (onSlideChange) onSlideChange(src, idx);
-    };
-
-    if (slides.length > 1) {
-      const makeNav = (dir, cls, label, pathD) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = `gallery-nav ${cls}`;
-        btn.setAttribute("aria-label", `${label} (${item.title})`);
-        btn.innerHTML = `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="${pathD}"/></svg>`;
-        btn.addEventListener("click", (e) => {
-          e.stopPropagation();
-          setSlide(idx + dir);
-        });
-        return btn;
-      };
-      stage.append(
-        makeNav(-1, "gallery-nav-prev", "Previous image", "M15 18l-6-6 6-6"),
-        makeNav(1, "gallery-nav-next", "Next image", "M9 18l6-6-6-6"),
-      );
-
-      let startX = null;
-      stage.addEventListener("pointerdown", (e) => { startX = e.clientX; });
-      stage.addEventListener("pointerup", (e) => {
-        if (startX === null) return;
-        const dx = e.clientX - startX;
-        startX = null;
-        if (Math.abs(dx) > 36) setSlide(idx + (dx < 0 ? 1 : -1));
-      });
-    }
-
-    wrap.append(stage);
-
-    if (slides.length > 1) {
-      const strip = document.createElement("div");
-      strip.className = "gallery-thumbs";
-      strip.setAttribute("aria-label", `${item.title} thumbnails`);
-      slides.forEach((slidePath, sIdx) => {
-        const tb = document.createElement("button");
-        tb.type = "button";
-        tb.className = "gallery-thumb";
-        tb.setAttribute("aria-label", `View visual ${sIdx + 1} of ${slides.length}`);
-        const tImg = document.createElement("img");
-        tImg.src = `${rootPrefix}${slidePath}`;
-        tImg.alt = "";
-        tImg.width = large ? 80 : 54;
-        tImg.height = large ? 60 : 42;
-        tImg.loading = "lazy";
-        tImg.addEventListener("error", () => {
-          if (tImg.src !== fbImg) tImg.src = fbImg;
-        });
-        tb.append(tImg);
-        tb.addEventListener("click", () => setSlide(sIdx));
-        thumbButtons.push(tb);
-        strip.append(tb);
-      });
-      wrap.append(strip);
-    }
-
-    setSlide(idx);
-    return { element: wrap, step: (delta) => setSlide(idx + delta), currentSrc: () => `${rootPrefix}${slides[idx]}`, currentIndex: () => idx };
   };
 
   const openDetailModal = (item, startIndex = 0) => {
@@ -548,7 +419,9 @@ export async function initStorefront(rootPrefix = "") {
     downloadAssetLink.setAttribute("download", "");
     downloadAssetLink.textContent = "Open / Save Current Image";
 
-    const galleryCtrl = buildSlideGallery(item, {
+    const galleryCtrl = createSlideGallery(item, {
+      rootPrefix,
+      fallbacks: state.catalog?.fallbackGalleries,
       large: true,
       startIndex,
       onSlideChange: (src) => {
@@ -595,15 +468,30 @@ export async function initStorefront(rootPrefix = "") {
     if (item.filament) addMeta("Material", item.filament);
     if (item.dims) addMeta("Dimensions", item.dims);
     if (item.bundleNote) addMeta("Bundle Option", item.bundleNote);
+    addMeta("Detail Page", `https://manoftechllc.com/p/${item.id}/`);
+    addMeta("Redirect URL", `https://manoftechllc.com/go/${item.id}/`);
+    if (item.skuRedirectPath) addMeta("Short SKU Redirect", `https://manoftechllc.com/${item.skuRedirectPath}`);
     addMeta("Region", `${getCountryName(state.locale.country, state.locale.lang)} (${state.locale.country})`);
 
     bodyEl.append(metaList);
+    bodyEl.append(
+      createVisualGrid(item, galleryCtrl.slides, {
+        rootPrefix,
+        onSelectSlide: (idx) => galleryCtrl.setSlide(idx),
+      }),
+    );
+
+    const pageLink = document.createElement("a");
+    pageLink.className = "btn btn-secondary";
+    pageLink.href = `${rootPrefix}p/${item.id}/`;
+    pageLink.textContent = "Open Full Product Page";
+    actionsEl.append(pageLink);
 
     if (item.links && item.links.length) {
       for (const lnk of item.links) {
         const a = document.createElement("a");
         a.className = "btn btn-primary";
-        a.href = localizeProductUrl({ ...item, url: lnk.url }, state.locale.lang, state.locale.country);
+        a.href = localizeProductUrl({ ...item, url: lnk.url, asin: lnk.asin || item.asin }, state.locale.lang, state.locale.country);
         a.target = "_blank";
         a.rel = "noopener";
         a.textContent = lnk.label;
@@ -665,7 +553,9 @@ export async function initStorefront(rootPrefix = "") {
       const card = document.createElement("article");
       card.className = "card";
 
-      const galleryCtrl = buildSlideGallery(item, {
+      const galleryCtrl = createSlideGallery(item, {
+        rootPrefix,
+        fallbacks: state.catalog?.fallbackGalleries,
         large: false,
         onOpenDetail: (slideIdx) => openDetailModal(item, slideIdx),
       });
@@ -698,12 +588,17 @@ export async function initStorefront(rootPrefix = "") {
       if (item.isBundle) {
         const bBadge = document.createElement("span");
         bBadge.className = "badge badge-upcoming";
-        bBadge.textContent = "Holiday Bundle · Save ~10%";
+        bBadge.textContent = "Holiday Bundle · Stack XMAS20";
         badges.append(bBadge);
+      } else if (item.isDigital) {
+        const dBadge = document.createElement("span");
+        dBadge.className = "badge badge-match";
+        dBadge.textContent = "Instant Digital STL · Use XMAS20";
+        badges.append(dBadge);
       } else if (item.stripeUrl) {
         const sBadge = document.createElement("span");
         sBadge.className = "badge badge-match";
-        sBadge.textContent = "Instant Stripe Checkout";
+        sBadge.textContent = "Stripe Checkout · Use XMAS20";
         badges.append(sBadge);
       }
 
@@ -717,7 +612,11 @@ export async function initStorefront(rootPrefix = "") {
       }
 
       const h3 = document.createElement("h3");
-      h3.textContent = item.title;
+      const h3Link = document.createElement("a");
+      h3Link.className = "card-title-link";
+      h3Link.href = `${rootPrefix}p/${item.id}/`;
+      h3Link.textContent = item.title;
+      h3.append(h3Link);
 
       header.append(badges, h3);
 
@@ -737,6 +636,25 @@ export async function initStorefront(rootPrefix = "") {
         meta.className = "card-meta";
         meta.textContent = metaParts.join(" · ");
         bodyWrap.append(meta);
+      }
+
+      if (Array.isArray(item.links) && item.links.length > 1) {
+        const mWrap = document.createElement("div");
+        mWrap.className = "card-markets";
+        const mLbl = document.createElement("span");
+        mLbl.className = "card-markets-label";
+        mLbl.textContent = "Markets:";
+        mWrap.append(mLbl);
+        for (const lnk of item.links) {
+          const ma = document.createElement("a");
+          ma.className = "market-pill";
+          ma.href = localizeProductUrl({ ...item, url: lnk.url, asin: lnk.asin || item.asin }, state.locale.lang, state.locale.country);
+          ma.target = "_blank";
+          ma.rel = "noopener";
+          ma.textContent = lnk.label;
+          mWrap.append(ma);
+        }
+        bodyWrap.append(mWrap);
       }
 
       const priceP = document.createElement("p");
@@ -799,11 +717,19 @@ export async function initStorefront(rootPrefix = "") {
         footer.append(link);
       }
 
+      const pageBtn = document.createElement("a");
+      pageBtn.className = "btn btn-secondary";
+      pageBtn.href = `${rootPrefix}p/${item.id}/`;
+      pageBtn.textContent = "Product Page";
+      pageBtn.setAttribute("aria-label", `Product Page — ${item.title}`);
+      footer.append(pageBtn);
+
       const detailBtn = document.createElement("button");
       detailBtn.type = "button";
       detailBtn.className = "btn btn-secondary";
-      detailBtn.textContent = "Details";
-      detailBtn.setAttribute("aria-label", `Details for ${item.title}`);
+      const slideTotal = resolveGallery(item, state.catalog?.fallbackGalleries).length;
+      detailBtn.textContent = `Gallery (${slideTotal})`;
+      detailBtn.setAttribute("aria-label", `Gallery (${slideTotal}) — ${item.title}`);
       detailBtn.addEventListener("click", () => openDetailModal(item, galleryCtrl.currentIndex()));
       footer.append(detailBtn);
 
@@ -950,6 +876,21 @@ export async function initStorefront(rootPrefix = "") {
     });
   });
 
+  const copyXmasBtn = document.getElementById("copy-xmas-code-btn");
+  if (copyXmasBtn) {
+    const defaultLabel = copyXmasBtn.textContent;
+    copyXmasBtn.addEventListener("click", async () => {
+      const code = copyXmasBtn.getAttribute("data-promo") || "XMAS20";
+      try {
+        await navigator.clipboard?.writeText(code);
+        copyXmasBtn.textContent = `Copied ${code} — Paste at Checkout!`;
+      } catch {
+        copyXmasBtn.textContent = `Use Code: ${code} at Checkout`;
+      }
+      setTimeout(() => { copyXmasBtn.textContent = defaultLabel; }, 2600);
+    });
+  }
+
   if (searchInput) {
     searchInput.addEventListener("input", () => {
       state.query = searchInput.value;
@@ -1018,6 +959,11 @@ export async function initStorefront(rootPrefix = "") {
   document.querySelectorAll("[data-close-dialog]").forEach((btn) => {
     btn.addEventListener("click", () => btn.closest("dialog")?.close());
   });
+
+  const initGift = new URLSearchParams(window.location.search).get("gift");
+  if (initGift && giftChips.some((c) => c.dataset.gift === initGift)) {
+    setGiftFilter(initGift);
+  }
 
   await loadCatalog().catch((err) => {
     if (resultCount) resultCount.textContent = `Unable to load catalog: ${err.message}`;

@@ -420,6 +420,10 @@ def main() -> int:
             item["gallery"] = gal
             if gal:
                 item["image"] = gal[0]
+            item["detailPath"] = f"p/{item['id']}/"
+            item["redirectPath"] = f"go/{item['id']}/"
+            if item.get("sku"):
+                item["skuRedirectPath"] = f"go/{item['sku'].lower()}/"
 
     catalog["counts"] = {
         "software": len(catalog["software"]),

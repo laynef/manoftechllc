@@ -1,0 +1,509 @@
+#!/usr/bin/env python3
+"""Generate static SEO product detail pages (/p/<id>/), redirect URLs (/go/<slug>/),
+market directory (/markets/), data/links.json, and full sitemap.xml for manoftechllc.com."""
+
+from __future__ import annotations
+
+import html
+import json
+import re
+import shutil
+from pathlib import Path
+from typing import Callable
+
+ROOT = Path(__file__).resolve().parents[1]
+DOMAIN = "https://manoftechllc.com"
+
+AMAZON_DOMAINS = {
+    "US": "amazon.com", "CA": "amazon.ca", "MX": "amazon.com.mx", "BR": "amazon.com.br",
+    "GB": "amazon.co.uk", "UK": "amazon.co.uk", "IE": "amazon.co.uk",
+    "DE": "amazon.de", "AT": "amazon.de", "CH": "amazon.de",
+    "FR": "amazon.fr", "ES": "amazon.es", "IT": "amazon.it", "NL": "amazon.nl",
+    "BE": "amazon.com.be", "SE": "amazon.se", "PL": "amazon.pl", "TR": "amazon.com.tr",
+    "SA": "amazon.sa", "AE": "amazon.ae", "EG": "amazon.eg",
+    "JP": "amazon.co.jp", "IN": "amazon.in", "AU": "amazon.com.au", "SG": "amazon.sg",
+}
+
+
+def _slugify(val: str) -> str:
+    return re.sub(r"[^a-z0-9-]+", "-", val.lower()).strip("-")
+
+
+def _resolve_primary_target(item: dict) -> dict:
+    if item.get("stripeUrl"):
+        return {"label": "Buy Now · Stripe Checkout", "url": item["stripeUrl"], "type": "stripe"}
+    links = item.get("links") or []
+    if links:
+        return links[0]
+    if item.get("url"):
+        return {"label": "Open Storefront", "url": item["url"], "type": "web"}
+    return {"label": "Order / Request Product", "url": f"{DOMAIN}/p/{item['id']}/#order", "type": "detail"}
+
+
+def _write_redirect_page(slug: str, target_url: str, title: str, *, asin: str = "", play_pkg: str = "", msstore: bool = False) -> str:
+    slug = slug.strip("/")
+    out_dir = ROOT / "go" / slug
+    out_dir.mkdir(parents=True, exist_ok=True)
+    esc_url = html.escape(target_url, quote=True)
+    esc_title = html.escape(title)
+
+    loc_js = ""
+    if asin or play_pkg or msstore:
+        amz_json = json.dumps(AMAZON_DOMAINS, separators=(",", ":"))
+        loc_js = f"""
+    const amazonMap = {amz_json};
+    const qCountry = new URLSearchParams(location.search).get("country") || localStorage.getItem("mot_country") || "";
+    const navLang = navigator.language || "en-US";
+    const guessCountry = (qCountry || (navLang.includes("-") ? navLang.split("-")[1] : "US")).toUpperCase();
+    const lang = new URLSearchParams(location.search).get("lang") || localStorage.getItem("mot_lang") || navLang;
+    {"dest = 'https://www.' + (amazonMap[guessCountry] || 'amazon.com') + '/dp/' + " + json.dumps(asin) + ";" if asin else ""}
+    {"dest = 'https://play.google.com/store/apps/details?id=' + " + json.dumps(play_pkg) + " + '&hl=' + encodeURIComponent(lang.replace('-', '_')) + '&gl=' + encodeURIComponent(guessCountry);" if play_pkg else ""}
+    {"dest = dest.split('?')[0] + '?hl=' + encodeURIComponent(lang) + '&gl=' + encodeURIComponent(guessCountry);" if msstore else ""}
+"""
+
+    doc = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Redirecting to {esc_title} | Man Of Tech LLC</title>
+  <meta http-equiv="refresh" content="0;url={esc_url}">
+  <link rel="stylesheet" href="/css/styles.css">
+  <script>
+    (function(){{
+      var dest = {json.dumps(target_url)};{loc_js}
+      window.location.replace(dest);
+    }})();
+  </script>
+</head>
+<body>
+  <main class="wrap" style="padding-block: 4rem;">
+    <article class="legal-doc">
+      <span class="eyebrow">Man Of Tech LLC · Official Product Redirect</span>
+      <h1>{esc_title}</h1>
+      <p>Redirecting you directly to the verified official storefront link:</p>
+      <p><a class="btn btn-primary" href="{esc_url}" rel="noopener">Continue to Destination &rarr;</a></p>
+      <p class="card-meta" style="margin-block-start: 1rem;">Destination URL: <code>{esc_url}</code></p>
+    </article>
+  </main>
+</body>
+</html>
+"""
+    (out_dir / "index.html").write_text(doc, encoding="utf-8")
+    return f"{DOMAIN}/go/{slug}/"
+
+
+def _build_product_detail_html(item: dict, link_record: dict, page_shell: Callable[..., str]) -> str:
+    pid = item["id"]
+    title = item["title"]
+    esc_title = html.escape(title)
+    desc = item.get("description") or f"{title} by Man Of Tech LLC."
+    esc_desc = html.escape(desc[:280])
+    gallery = item.get("gallery") or ([item["image"]] if item.get("image") else [])
+    primary_img = gallery[0] if gallery else "assets/studio/shop_hero_banner.webp"
+    og_img_url = f"{DOMAIN}/{primary_img}"
+
+    extra_head = "\n  ".join([
+        f'<meta property="og:image" content="{html.escape(og_img_url, quote=True)}">',
+        '<meta name="twitter:card" content="summary_large_image">',
+        f'<meta name="twitter:image" content="{html.escape(og_img_url, quote=True)}">',
+    ])
+
+    price_usd = float(item.get("priceUsd") or 0)
+    price_disp = item.get("priceLabel") or ("Free" if price_usd <= 0 else f"${price_usd:,.2f} USD")
+
+    # JSON-LD Product Schema
+    schema_obj = {
+        "@context": "https://schema.org",
+        "@type": "Product",
+        "name": title,
+        "description": desc,
+        "image": [f"{DOMAIN}/{g}" for g in gallery],
+        "brand": {"@type": "Brand", "name": "Man Of Tech LLC"},
+        "category": item.get("category", "Products"),
+        "url": f"{DOMAIN}/p/{pid}/",
+        "offers": {
+            "@type": "Offer",
+            "priceCurrency": "USD",
+            "price": f"{price_usd:.2f}",
+            "availability": "https://schema.org/InStock" if item.get("status") != "phase2_upcoming" else "https://schema.org/PreOrder",
+            "url": link_record["markets"][0]["targetUrl"] if link_record["markets"] else f"{DOMAIN}/p/{pid}/",
+        },
+    }
+    if item.get("sku"):
+        schema_obj["sku"] = item["sku"]
+    schema_json = json.dumps(schema_obj, ensure_ascii=False).replace("</", "<\\/")
+
+    specs: list[tuple[str, str]] = [
+        ("Division", item.get("division", "").title()),
+        ("Category", item.get("category", "")),
+        ("Price (USD)", price_disp),
+    ]
+    for k, label in [
+        ("sku", "SKU"),
+        ("platform", "Platform"),
+        ("filament", "Material"),
+        ("dims", "Dimensions"),
+        ("format", "Format"),
+        ("languageLabel", "Edition Language"),
+        ("bundleNote", "Bundle Savings"),
+    ]:
+        if item.get(k):
+            specs.append((label, str(item[k])))
+    if item.get("platforms"):
+        specs.append(("Platforms", ", ".join(item["platforms"])))
+    if item.get("pricingTiers"):
+        specs.append(("Pricing Tiers", " · ".join(item["pricingTiers"])))
+
+    spec_html = "\n".join(
+        f"<dt>{html.escape(k)}</dt><dd>{html.escape(v)}</dd>" for k, v in specs if v
+    )
+
+    action_buttons: list[str] = []
+    for m in link_record["markets"]:
+        m_url = html.escape(m["targetUrl"], quote=True)
+        m_lbl = html.escape(m["label"])
+        attrs = ['class="btn btn-primary"', f'href="{m_url}"', 'target="_blank"', 'rel="noopener"', "data-market-link"]
+        if m.get("asin"):
+            attrs.append(f'data-asin="{html.escape(m["asin"], quote=True)}"')
+        if item.get("playPackage") and "play.google.com" in m["targetUrl"]:
+            attrs.append(f'data-play="{html.escape(item["playPackage"], quote=True)}"')
+        attrs.append(f'data-base-url="{m_url}"')
+        action_buttons.append(f"<a {' '.join(attrs)}>{m_lbl}</a>")
+
+    if item.get("division") == "prints" and not item.get("stripeUrl"):
+        action_buttons.append(f'<a class="btn btn-primary" href="../../index.html#prints">Order on Storefront</a>')
+
+    market_rows = [
+        f"""<tr>
+          <td>Product Detail Page</td>
+          <td><a href="{html.escape(link_record['detailUrl'], quote=True)}">{html.escape(link_record['detailUrl'])}</a></td>
+          <td><button type="button" class="btn-mini" data-copy-url="{html.escape(link_record['detailUrl'], quote=True)}">Copy</button></td>
+        </tr>""",
+        f"""<tr>
+          <td>Primary Branded Redirect</td>
+          <td><a href="{html.escape(link_record['primaryRedirectUrl'], quote=True)}">{html.escape(link_record['primaryRedirectUrl'])}</a></td>
+          <td><button type="button" class="btn-mini" data-copy-url="{html.escape(link_record['primaryRedirectUrl'], quote=True)}">Copy</button></td>
+        </tr>""",
+    ]
+    for alias in link_record.get("aliasRedirects", []):
+        market_rows.append(
+            f"""<tr>
+              <td>Short SKU Redirect</td>
+              <td><a href="{html.escape(alias, quote=True)}">{html.escape(alias)}</a></td>
+              <td><button type="button" class="btn-mini" data-copy-url="{html.escape(alias, quote=True)}">Copy</button></td>
+            </tr>"""
+        )
+    for m in link_record["markets"]:
+        market_rows.append(
+            f"""<tr>
+              <td>{html.escape(m['label'])} (Redirect)</td>
+              <td><a href="{html.escape(m['redirectUrl'], quote=True)}">{html.escape(m['redirectUrl'])}</a></td>
+              <td><button type="button" class="btn-mini" data-copy-url="{html.escape(m['redirectUrl'], quote=True)}">Copy</button></td>
+            </tr>"""
+        )
+        market_rows.append(
+            f"""<tr>
+              <td>{html.escape(m['label'])} (Direct URL)</td>
+              <td><a href="{html.escape(m['targetUrl'], quote=True)}" target="_blank" rel="noopener">{html.escape(m['targetUrl'])}</a></td>
+              <td><button type="button" class="btn-mini" data-copy-url="{html.escape(m['targetUrl'], quote=True)}">Copy</button></td>
+            </tr>"""
+        )
+
+    fallback_imgs = "\n".join(
+        f'<figure class="visual-asset-tile"><img src="../../{html.escape(g, quote=True)}" alt="{esc_title} image {i+1}" width="320" height="240" loading="lazy"><figcaption><span>Image {i+1}</span><a href="../../{html.escape(g, quote=True)}" target="_blank" rel="noopener" download>Save</a></figcaption></figure>'
+        for i, g in enumerate(gallery)
+    )
+
+    product_payload = json.dumps(item, ensure_ascii=False).replace("</", "<\\/")
+
+    body = f"""
+  <main id="main-content" class="wrap" tabindex="-1">
+    <nav aria-label="Breadcrumb" class="breadcrumb">
+      <a href="../../index.html">All Products</a>
+      <span aria-hidden="true">/</span>
+      <a href="../../index.html#{html.escape(item.get('division', 'all'))}">{html.escape(item.get('division', '').title())}</a>
+      <span aria-hidden="true">/</span>
+      <span>{esc_title}</span>
+    </nav>
+
+    <article class="product-detail-shell">
+      <div class="product-detail-top">
+        <div id="product-gallery-mount">
+          <img src="../../{html.escape(primary_img, quote=True)}" alt="{esc_title}" width="800" height="500" style="width:100%;height:auto;border-radius:0.625rem;">
+        </div>
+
+        <div class="product-detail-summary">
+          <div class="card-badges">
+            <span class="badge badge-live">{html.escape(item.get('status', 'live').replace('_', ' ').title())}</span>
+            <span class="badge">{html.escape(item.get('category', ''))}</span>
+            <span class="badge badge-match">{len(gallery)} Visual Assets</span>
+          </div>
+          <h1>{esc_title}</h1>
+          <p class="card-price" id="product-price-box">{html.escape(price_disp)}</p>
+          <p>{html.escape(desc)}</p>
+
+          <div class="hero-actions" style="margin-block: 1rem;">
+            {''.join(action_buttons)}
+            <a id="download-current-asset" class="btn btn-secondary" href="../../{html.escape(primary_img, quote=True)}" target="_blank" rel="noopener" download>Download Current Image</a>
+          </div>
+
+          <dl class="contact-list">
+            {spec_html}
+          </dl>
+        </div>
+      </div>
+
+      <div id="product-all-assets-mount">
+        <section class="visual-grid-section">
+          <h2>All Product Visual Assets ({len(gallery)})</h2>
+          <div class="visual-asset-grid">
+            {fallback_imgs}
+          </div>
+        </section>
+      </div>
+
+      <section class="visual-grid-section" aria-labelledby="market-urls-heading" id="order">
+        <h2 id="market-urls-heading">All Market URLs &amp; Redirect Links</h2>
+        <p class="card-desc">Every official destination URL and permanent <code>manoftechllc.com/go/</code> redirect link for this product.</p>
+        <div class="table-wrap">
+          <table class="market-url-table">
+            <thead>
+              <tr><th>Channel / Link Type</th><th>URL</th><th>Action</th></tr>
+            </thead>
+            <tbody>
+              {''.join(market_rows)}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </article>
+
+    <script type="application/json" id="product-json-data">{product_payload}</script>
+    <script type="application/ld+json">{schema_json}</script>
+  </main>
+"""
+    return page_shell(
+        title=f"{esc_title} | Man Of Tech LLC",
+        description=esc_desc,
+        canonical=f"/p/{pid}/",
+        active_nav="home",
+        prefix="../../",
+        body_html=body,
+        script_entry=f"import {{ initProductPage }} from '../../js/product.js'; initProductPage({json.dumps(pid)}, '../../');",
+        extra_head=extra_head,
+    )
+
+
+def build_markets_page(prefix: str, counts: dict, page_shell: Callable[..., str]) -> str:
+    body = f"""
+  <main id="main-content" class="wrap" tabindex="-1">
+    <article class="legal-doc" style="max-inline-size: none;">
+      <span class="eyebrow">Marketing &amp; Sales Hub · {counts['total']} Verified Products</span>
+      <h1>All Product Detail Pages, Market URLs &amp; Redirect Links</h1>
+      <p>
+        Complete index of every product page (<code>/p/&lt;id&gt;/</code>), branded redirect link (<code>/go/&lt;slug&gt;/</code>), and direct marketplace checkout URL (Stripe, Payhip, Amazon Kindle, Books2Read, Apple/Google/Microsoft/Chrome stores, GitHub, PyPI, npm, and IDE registries).
+      </p>
+
+      <div class="hero-actions" style="margin-block: 1rem;">
+        <a class="btn btn-primary" href="{prefix}data/links.json" target="_blank" rel="noopener" download>Download Full Links JSON</a>
+        <a class="btn btn-secondary" href="{prefix}go/holiday-bundle/">Test Holiday Bundle Redirect (/go/holiday-bundle/)</a>
+        <a class="btn btn-secondary" href="{prefix}index.html">Back to Visual Storefront</a>
+      </div>
+
+      <div class="filter-bar">
+        <label class="visually-hidden" for="markets-search">Search products, SKUs, or market URLs</label>
+        <input id="markets-search" type="search" placeholder="Search by product title, SKU, Stripe URL, Payhip URL, or /go/ redirect...">
+        <label class="visually-hidden" for="markets-division">Filter by division</label>
+        <select id="markets-division">
+          <option value="">All divisions ({counts['total']})</option>
+          <option value="software">Software, AI &amp; Plugins ({counts['software']})</option>
+          <option value="books">Books &amp; Bibles ({counts['books']})</option>
+          <option value="prints">3D Printed Hardware ({counts['prints']})</option>
+        </select>
+      </div>
+
+      <p id="markets-count" class="card-meta" role="status" aria-live="polite">Loading directory...</p>
+      <div id="markets-list" class="link-dir-grid"></div>
+    </article>
+  </main>
+"""
+    return page_shell(
+        title="All Product Detail Pages, Market URLs & Redirects | Man Of Tech LLC",
+        description="Searchable index of all Man Of Tech LLC product detail pages, marketplace URLs, and short branded redirect links.",
+        canonical="/markets/",
+        active_nav="home",
+        prefix=prefix,
+        body_html=body,
+        script_entry=f"import {{ initMarketsDirectory }} from '{prefix}js/markets.js'; initMarketsDirectory('{prefix}');",
+    )
+
+
+def generate_all_routes(catalog: dict, page_shell: Callable[..., str]) -> None:
+    p_root = ROOT / "p"
+    go_root = ROOT / "go"
+    if p_root.exists():
+        shutil.rmtree(p_root)
+    if go_root.exists():
+        shutil.rmtree(go_root)
+    p_root.mkdir(parents=True, exist_ok=True)
+    go_root.mkdir(parents=True, exist_ok=True)
+
+    all_items = [
+        *catalog.get("software", []),
+        *catalog.get("books", []),
+        *catalog.get("prints", []),
+    ]
+
+    link_records: list[dict] = []
+    used_redirect_slugs: set[str] = set()
+    sitemap_urls: list[tuple[str, str]] = [
+        (f"{DOMAIN}/", "1.0"),
+        (f"{DOMAIN}/markets/", "0.9"),
+        (f"{DOMAIN}/support/", "0.8"),
+        (f"{DOMAIN}/privacy/", "0.8"),
+        (f"{DOMAIN}/terms/", "0.8"),
+        (f"{DOMAIN}/refunds/", "0.7"),
+    ]
+
+    for item in all_items:
+        pid = item["id"]
+        primary = _resolve_primary_target(item)
+        primary_url = primary["url"]
+
+        # Primary redirect /go/<id>/
+        primary_redir = _write_redirect_page(
+            pid,
+            primary_url,
+            item["title"],
+            asin=item.get("asin", "") if primary.get("type") == "amazon" or item.get("asin") else "",
+            play_pkg=item.get("playPackage", ""),
+            msstore=("apps.microsoft.com/detail/" in primary_url),
+        )
+        used_redirect_slugs.add(pid)
+
+        # Short SKU alias redirect /go/<sku-lower>/
+        alias_redirs: list[str] = []
+        if item.get("sku"):
+            sku_slug = _slugify(item["sku"])
+            if sku_slug and sku_slug not in used_redirect_slugs:
+                alias_redirs.append(
+                    _write_redirect_page(sku_slug, primary_url, item["title"])
+                )
+                used_redirect_slugs.add(sku_slug)
+
+        # Market-specific redirects /go/<id>-<market>/
+        raw_links = list(item.get("links") or [])
+        if not raw_links:
+            raw_links = [primary]
+
+        market_entries: list[dict] = []
+        for idx, lnk in enumerate(raw_links):
+            l_url = lnk.get("url") or primary_url
+            l_type = _slugify(lnk.get("type") or lnk.get("label") or f"m{idx+1}")
+            candidate = f"{pid}-{l_type}"
+            n = 2
+            while candidate in used_redirect_slugs:
+                candidate = f"{pid}-{l_type}-{n}"
+                n += 1
+            used_redirect_slugs.add(candidate)
+
+            l_asin = lnk.get("asin") or (item.get("asin") if "amazon." in l_url else "")
+            redir = _write_redirect_page(
+                candidate,
+                l_url,
+                f"{item['title']} ({lnk.get('label', 'Store')})",
+                asin=l_asin or "",
+                play_pkg=item.get("playPackage", "") if "play.google.com" in l_url else "",
+                msstore=("apps.microsoft.com/detail/" in l_url),
+            )
+            m_rec = {
+                "label": lnk.get("label") or "Official Link",
+                "type": lnk.get("type") or "web",
+                "targetUrl": l_url,
+                "redirectUrl": redir,
+            }
+            if l_asin:
+                m_rec["asin"] = l_asin
+            market_entries.append(m_rec)
+
+        rec = {
+            "id": pid,
+            "sku": item.get("sku"),
+            "division": item.get("division"),
+            "title": item.get("title"),
+            "detailPath": f"p/{pid}/",
+            "detailUrl": f"{DOMAIN}/p/{pid}/",
+            "primaryRedirectUrl": primary_redir,
+            "aliasRedirects": alias_redirs,
+            "markets": market_entries,
+            "image": item.get("image", ""),
+            "imageCount": len(item.get("gallery") or []),
+            "images": [f"{DOMAIN}/{g}" for g in (item.get("gallery") or [])],
+        }
+        link_records.append(rec)
+
+        # Product detail page /p/<id>/index.html
+        p_dir = p_root / pid
+        p_dir.mkdir(parents=True, exist_ok=True)
+        (p_dir / "index.html").write_text(_build_product_detail_html(item, rec, page_shell), encoding="utf-8")
+        sitemap_urls.append((f"{DOMAIN}/p/{pid}/", "0.8"))
+
+    # Branded flagship campaign redirects
+    promo_targets = [
+        ("christmas", f"{DOMAIN}/?gift=holiday-gift#catalog", "Christmas 2026 Gift Event | Man Of Tech LLC"),
+        ("holiday-bundle", "https://buy.stripe.com/6oUaEWeSR83N2DQ75M9k40n", "Holiday Modern Shelf Pair (2-Pack Bundle)"),
+        ("desk-bundle", "https://buy.stripe.com/14A7sK9yxfwfa6iahY9k40m", "Matte Black Desk Command Kit (3-Pack Bundle)"),
+        ("gamer-bundle", "https://buy.stripe.com/dRm00i4ed0BlguG1Ls9k40o", "Gamer Command Pack (3-Pack Bundle)"),
+        ("localkeep", "https://localkeep.ai", "Local Keep AI Platform"),
+        ("fire", "https://play.google.com/store/apps/details?id=org.fireinvestments.prod", "F.I.R.E. Android App"),
+        ("answermate", "https://chromewebstore.google.com/detail/answermate-pro-ai-study-a/lgbagbdioahbpoodmihgdalmccfmdnph", "AnswerMate Pro Extension"),
+        ("hired-always", "https://chromewebstore.google.com/detail/free-ai-job-application-c/kedoofhdliinkiibdljbplolfnbhaiia", "Hired Always Extension"),
+        ("bibletrumper", "https://www.bibletrumper.net/", "BibleTrumper Sanctuary"),
+        ("markets", f"{DOMAIN}/markets/", "All Markets & Redirects Directory"),
+        ("support", f"{DOMAIN}/support/", "Customer Support"),
+        ("privacy", f"{DOMAIN}/privacy/", "Privacy Policy"),
+        ("terms", f"{DOMAIN}/terms/", "Terms of Service"),
+        ("refunds", f"{DOMAIN}/refunds/", "Refund, Cancellation & Shipping Policy"),
+    ]
+    for slug, url, title in promo_targets:
+        if slug not in used_redirect_slugs:
+            _write_redirect_page(slug, url, title)
+            used_redirect_slugs.add(slug)
+
+    # /markets/ directory page
+    markets_dir = ROOT / "markets"
+    markets_dir.mkdir(parents=True, exist_ok=True)
+    (markets_dir / "index.html").write_text(build_markets_page("../", catalog["counts"], page_shell), encoding="utf-8")
+    (ROOT / "markets.html").write_text(build_markets_page("", catalog["counts"], page_shell), encoding="utf-8")
+
+    # Machine-readable links JSON
+    (ROOT / "data" / "links.json").write_text(
+        json.dumps(
+            {
+                "updatedAt": catalog.get("updatedAt"),
+                "domain": DOMAIN,
+                "counts": {
+                    "products": len(link_records),
+                    "redirectUrls": len(used_redirect_slugs),
+                },
+                "promoRedirects": [f"{DOMAIN}/go/{s}/" for s, _, _ in promo_targets],
+                "products": link_records,
+            },
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ),
+        encoding="utf-8",
+    )
+
+    # Full XML Sitemap
+    sm_rows = "\n".join(
+        f"  <url><loc>{html.escape(loc)}</loc><priority>{prio}</priority></url>"
+        for loc, prio in sitemap_urls
+    )
+    (ROOT / "sitemap.xml").write_text(
+        f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{sm_rows}\n</urlset>\n',
+        encoding="utf-8",
+    )
+    print(f"Generated {len(link_records)} product pages (/p/), {len(used_redirect_slugs)} redirects (/go/), /markets/, and data/links.json")

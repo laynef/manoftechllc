@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#1d4ed8">
+  <title>All Product Detail Pages, Market URLs & Redirects | Man Of Tech LLC</title>
+  <meta name="description" content="Searchable index of all Man Of Tech LLC product detail pages, marketplace URLs, and short branded redirect links.">
+  <link rel="canonical" href="https://manoftechllc.com/markets/">
+  <link rel="icon" type="image/svg+xml" href="assets/brand/logo.svg">
+  <link rel="manifest" href="site.webmanifest">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Man Of Tech LLC">
+  <meta property="og:title" content="All Product Detail Pages, Market URLs & Redirects | Man Of Tech LLC">
+  <meta property="og:description" content="Searchable index of all Man Of Tech LLC product detail pages, marketplace URLs, and short branded redirect links.">
+  <meta property="og:url" content="https://manoftechllc.com/markets/">
+  
+  <link rel="stylesheet" href="css/styles.css">
+  
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="index.html">
+        <img src="assets/brand/logo.svg" alt="" width="32" height="32">
+        <span data-i18n="brand">Man Of Tech LLC</span>
+      </a>
+
+      <nav class="site-nav" aria-label="Primary">
+        <button
+          class="menu-button"
+          type="button"
+          popovertarget="site-menu"
+          popovertargetaction="toggle"
+          aria-controls="site-menu"
+        >
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M4 7h16M4 12h16M4 17h16"/>
+          </svg>
+          <span>Menu</span>
+        </button>
+
+        <ul id="site-menu" class="site-menu" popover="auto">
+          <li><a href="index.html#catalog" data-nav-division="all" aria-current="page" data-i18n="navProducts">Products</a></li>
+          <li><a href="index.html#software" data-nav-division="software" data-i18n="navSoftware">Software &amp; AI</a></li>
+          <li><a href="index.html#books" data-nav-division="books" data-i18n="navBooks">Books</a></li>
+          <li><a href="index.html#prints" data-nav-division="prints" data-i18n="navPrints">3D Prints</a></li>
+          <li><a href="support/" data-i18n="navSupport">Support</a></li>
+          <li><a href="privacy/" data-i18n="navPrivacy">Privacy</a></li>
+          <li><a href="terms/" data-i18n="navTerms">Terms</a></li>
+          <li><a href="refunds/" data-i18n="navRefunds">Refunds</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+  <script>
+    (function(){var h=document.querySelector(".site-header"),i=h&&h.querySelector(".header-inner"),m=document.getElementById("site-menu");if(!h||!i||!m)return;h.classList.add("is-wide");m.removeAttribute("popover");if(i.scrollWidth>i.clientWidth){h.classList.remove("is-wide");m.setAttribute("popover","auto");}})();
+  </script>
+
+  <section class="locale-bar" aria-label="Region and language preferences">
+    <div class="wrap locale-inner">
+      <div class="locale-status">
+        <span id="locale-status-text">Your default region &amp; language: United States (USD) · English</span>
+      </div>
+      <div class="locale-controls">
+        <div class="locale-field">
+          <label for="country-select" data-i18n="countryLabel">Country</label>
+          <select id="country-select" autocomplete="country"><option value="US" selected>United States (US)</option></select>
+        </div>
+        <div class="locale-field">
+          <label for="language-select" data-i18n="languageLabel">Language</label>
+          <select id="language-select"><option value="en" selected>English</option></select>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  
+  <main id="main-content" class="wrap" tabindex="-1">
+    <article class="legal-doc" style="max-inline-size: none;">
+      <span class="eyebrow">Marketing &amp; Sales Hub · 354 Verified Products</span>
+      <h1>All Product Detail Pages, Market URLs &amp; Redirect Links</h1>
+      <p>
+        Complete index of every product page (<code>/p/&lt;id&gt;/</code>), branded redirect link (<code>/go/&lt;slug&gt;/</code>), and direct marketplace checkout URL (Stripe, Payhip, Amazon Kindle, Books2Read, Apple/Google/Microsoft/Chrome stores, GitHub, PyPI, npm, and IDE registries).
+      </p>
+
+      <div class="hero-actions" style="margin-block: 1rem;">
+        <a class="btn btn-primary" href="data/links.json" target="_blank" rel="noopener" download>Download Full Links JSON</a>
+        <a class="btn btn-secondary" href="go/holiday-bundle/">Test Holiday Bundle Redirect (/go/holiday-bundle/)</a>
+        <a class="btn btn-secondary" href="index.html">Back to Visual Storefront</a>
+      </div>
+
+      <div class="filter-bar">
+        <label class="visually-hidden" for="markets-search">Search products, SKUs, or market URLs</label>
+        <input id="markets-search" type="search" placeholder="Search by product title, SKU, Stripe URL, Payhip URL, or /go/ redirect...">
+        <label class="visually-hidden" for="markets-division">Filter by division</label>
+        <select id="markets-division">
+          <option value="">All divisions (354)</option>
+          <option value="software">Software, AI &amp; Plugins (23)</option>
+          <option value="books">Books &amp; Bibles (50)</option>
+          <option value="prints">3D Printed Hardware (281)</option>
+        </select>
+      </div>
+
+      <p id="markets-count" class="card-meta" role="status" aria-live="polite">Loading directory...</p>
+      <div id="markets-list" class="link-dir-grid"></div>
+    </article>
+  </main>
+
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div>
+          <h3>Man Of Tech LLC</h3>
+          <p class="card-desc">Legal Business Representative: Layne Faler<br>DBA / Statement Descriptor: <code>MAN OF TECH LLC</code></p>
+          <p class="card-meta" style="margin-block-start: 0.65rem;">
+            611 N Occidental Boulevard, Apt 9<br>
+            Los Angeles, CA 90026, United States<br>
+            <a href="tel:+16696498725">+1 (669) 649-8725</a> · <a href="mailto:laynefaler@gmail.com">laynefaler@gmail.com</a>
+          </p>
+        </div>
+        <div>
+          <h3>Product Divisions</h3>
+          <ul>
+            <li><a href="index.html#software">Software, AI &amp; IDE Plugins</a></li>
+            <li><a href="index.html#books">Books, Bibles &amp; Digital Libraries</a></li>
+            <li><a href="index.html#prints">ForgeLayer Studio 3D Prints</a></li>
+            <li><a href="markets/">All Product URLs &amp; Redirects Directory</a></li>
+            <li><a href="https://localkeep.ai" target="_blank" rel="noopener">Local Keep AI Platform</a></li>
+          </ul>
+        </div>
+        <div>
+          <h3>Customer Care &amp; Legal</h3>
+          <ul>
+            <li><a href="support/">Customer Support</a></li>
+            <li><a href="privacy/">Privacy Policy</a></li>
+            <li><a href="terms/">Terms of Service</a></li>
+            <li><a href="refunds/">Refund, Cancellation &amp; Shipping Policy</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>&copy; 2026 Man Of Tech LLC (Layne Faler). All rights reserved.</span>
+        <span>Hosted free forever on static GitHub Pages CDN · Supports 44 UI languages &amp; 249 countries/territories.</span>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module">
+    import { initMarketsDirectory } from 'js/markets.js'; initMarketsDirectory('');
+  </script>
+</body>
+</html>
