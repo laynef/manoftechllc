@@ -29,6 +29,7 @@ export async function initStorefront(rootPrefix = "") {
   const state = {
     catalog: null,
     division: "all",
+    giftFilter: "all",
     category: "",
     prodLang: "",
     query: "",
@@ -356,7 +357,10 @@ export async function initStorefront(rootPrefix = "") {
     else if (userLang !== "en" && baseItemLang === "en") score += 20;
 
     if (item.division === "software" && item.id === "soft-localkeep-ai") score += 30;
+    if (item.isBundle) score += 26;
+    if (item.stripeUrl) score += 20;
     if (item.division === "prints" && item.availableNow) score += 10;
+    if (Array.isArray(item.giftTags) && item.giftTags.includes("holiday-gift")) score += 6;
     return score;
   };
 
@@ -373,6 +377,14 @@ export async function initStorefront(rootPrefix = "") {
     let list = state.division === "all" ? allItems() : [...(state.catalog?.[state.division] || [])];
 
     list = list.filter((item) => {
+      if (state.giftFilter !== "all") {
+        const gtags = item.giftTags || [];
+        if (state.giftFilter === "bundle" && !(item.isBundle || gtags.includes("bundle"))) return false;
+        else if (state.giftFilter === "stripe-instant" && !item.stripeUrl) return false;
+        else if (state.giftFilter === "under-20" && !(Number(item.priceUsd) > 0 && Number(item.priceUsd) <= 20)) return false;
+        else if (state.giftFilter === "holiday-gift" && !gtags.includes("holiday-gift")) return false;
+        else if (state.giftFilter === "instant-digital" && item.division === "prints") return false;
+      }
       if (state.category && item.category !== state.category) return false;
       if (state.prodLang && (item.language || "multi") !== state.prodLang) return false;
       if (q) {
@@ -610,8 +622,8 @@ export async function initStorefront(rootPrefix = "") {
     if (item.division === "prints") {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "btn btn-primary";
-      btn.textContent = t(state.locale.lang, "orderPrint");
+      btn.className = item.stripeUrl ? "btn btn-secondary" : "btn btn-primary";
+      btn.textContent = item.stripeUrl ? "Add to Inquiry Cart" : t(state.locale.lang, "orderPrint");
       btn.addEventListener("click", () => {
         state.cart[item.sku] = (state.cart[item.sku] || 0) + 1;
         updateCartCount();
@@ -683,6 +695,18 @@ export async function initStorefront(rootPrefix = "") {
       catBadge.textContent = item.category;
       badges.append(catBadge);
 
+      if (item.isBundle) {
+        const bBadge = document.createElement("span");
+        bBadge.className = "badge badge-upcoming";
+        bBadge.textContent = "Holiday Bundle · Save ~10%";
+        badges.append(bBadge);
+      } else if (item.stripeUrl) {
+        const sBadge = document.createElement("span");
+        sBadge.className = "badge badge-match";
+        sBadge.textContent = "Instant Stripe Checkout";
+        badges.append(sBadge);
+      }
+
       if (matchesUserLanguage(item)) {
         const matchBadge = document.createElement("span");
         matchBadge.className = "badge badge-match";
@@ -732,7 +756,27 @@ export async function initStorefront(rootPrefix = "") {
 
       const footer = document.createElement("footer");
 
-      if (item.division === "prints") {
+      if (item.stripeUrl) {
+        const buyLink = document.createElement("a");
+        buyLink.className = "btn btn-primary";
+        buyLink.href = item.stripeUrl;
+        buyLink.target = "_blank";
+        buyLink.rel = "noopener";
+        buyLink.textContent = "Buy Now · Stripe";
+        buyLink.setAttribute("aria-label", `Buy Now · Stripe — ${item.title}`);
+        footer.append(buyLink);
+
+        const cartBtnMini = document.createElement("button");
+        cartBtnMini.type = "button";
+        cartBtnMini.className = "btn btn-secondary";
+        cartBtnMini.textContent = "+ Cart";
+        cartBtnMini.setAttribute("aria-label", `+ Cart — ${item.title}`);
+        cartBtnMini.addEventListener("click", () => {
+          state.cart[item.sku] = (state.cart[item.sku] || 0) + 1;
+          updateCartCount();
+        });
+        footer.append(cartBtnMini);
+      } else if (item.division === "prints") {
         const orderBtn = document.createElement("button");
         orderBtn.type = "button";
         orderBtn.className = "btn btn-primary";
@@ -883,6 +927,26 @@ export async function initStorefront(rootPrefix = "") {
       if (menu && menu.matches(":popover-open") && typeof menu.hidePopover === "function") {
         try { menu.hidePopover(); } catch { /* ignore */ }
       }
+    });
+  });
+
+  const giftChips = Array.from(document.querySelectorAll("#gift-filter-bar .gift-chip"));
+  const setGiftFilter = (nextGift) => {
+    state.giftFilter = nextGift;
+    state.shownLimit = PAGE_SIZE;
+    for (const c of giftChips) {
+      c.setAttribute("aria-pressed", String(c.dataset.gift === nextGift));
+    }
+    renderCatalog();
+  };
+  for (const chip of giftChips) {
+    chip.addEventListener("click", () => setGiftFilter(chip.dataset.gift || "all"));
+  }
+  document.querySelectorAll("[data-jump-gift]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetGift = btn.getAttribute("data-jump-gift") || "bundle";
+      setGiftFilter(targetGift);
+      document.getElementById("catalog")?.scrollIntoView({ behavior: "smooth" });
     });
   });
 

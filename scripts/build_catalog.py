@@ -38,6 +38,9 @@ LIVE_CSV = resolve_latest_live_csv()
 PRINTS_JSON = (
     Path.home() / "Documents" / "3-D Printed Items" / "3d_print_shop" / "catalog" / "products.json"
 )
+STRIPE_EXPORT_JSON = (
+    Path.home() / "Documents" / "3-D Printed Items" / "3d_print_shop" / "marketing_assets" / "exports" / "stripe_products.json"
+)
 PREVIEWS_DIR = (
     Path.home() / "Documents" / "3-D Printed Items" / "3d_print_shop" / "marketing_assets" / "previews"
 )
@@ -250,6 +253,68 @@ def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
         studio_map.get("shop_hero_banner", ""),
         studio_map.get("social_promo_card", ""),
     ]
+
+    stripe_by_sku: dict[str, str] = {}
+    bundles_raw: list[dict] = []
+    if STRIPE_EXPORT_JSON.exists():
+        sp = json.loads(STRIPE_EXPORT_JSON.read_text(encoding="utf-8"))
+        for row in sp.get("products", []):
+            if row.get("sku") and row.get("payment_link"):
+                stripe_by_sku[row["sku"]] = str(row["payment_link"]).strip()
+        bundles_raw = sp.get("bundles", [])
+
+    # Feature Holiday & Desk Stripe Bundles first with composite multi-SKU galleries
+    bundle_meta = {
+        "BUNDLE-HOLIDAY-2PK": {
+            "category": "Holiday & Winter Gift Bundles",
+            "desc": "2-piece Matte Black PLA Holiday Shelf Pair: 95mm Fluted Ribbed Planter Pot (BLK-WAVE-05) + 125mm Modern Twisted Spiral Holiday Tree (BLK-XMAS-06). Save ~10% and ship together in 1 box with instant Stripe Checkout.",
+            "note": "Save ~10% vs single items · Ships together before Christmas",
+        },
+        "BUNDLE-DESK-3PK": {
+            "category": "Workspace & Desk Gift Bundles",
+            "desc": "3-piece Matte Black PLA Desk Command Kit: 5-Slot Architectural Cable Anchor (BLK-CABLE-01), Under-Desk Headphone Hook (BLK-HEAD-02), and 62-Degree MagSafe Dock (BLK-DESK-03). Save ~10% with instant Stripe Checkout.",
+            "note": "Save ~10% vs single items · Top tech gift bundle",
+        },
+        "BUNDLE-GAMER-3PK": {
+            "category": "Gaming & Battlestation Bundles",
+            "desc": "3-piece Matte Black PLA Gamer Command Pack: Dual Controller Vertical Tower (BLK-CTRL-13), Under-Desk Headphone Hook (BLK-HEAD-02), and 4-Piece Hex-Bevel Coaster Set (BLK-COAST-25). Save ~10% with instant Stripe Checkout.",
+            "note": "Save ~10% vs single items · Ready-to-ship battlestation kit",
+        },
+    }
+    for b in bundles_raw:
+        bsku = str(b.get("id") or "").strip()
+        pl_url = str(b.get("payment_link") or "").strip()
+        if not bsku or not pl_url.startswith("https://buy.stripe.com/"):
+            continue
+        inc_imgs = [f"assets/prints/{it['sku']}.webp" for it in (b.get("items") or []) if it.get("sku") and (ASSETS_PRINTS / f"{it['sku']}.webp").exists()]
+        gallery = list(dict.fromkeys([*inc_imgs, phase1_render, *shared_studio]))
+        gallery = [x for x in gallery if x]
+        bm = bundle_meta.get(bsku, {})
+        out.append({
+            "id": f"print-{bsku.lower()}",
+            "sku": bsku,
+            "division": "prints",
+            "title": b.get("name") or bsku,
+            "category": bm.get("category", "Holiday & Gift Bundles"),
+            "filament": "Black PLA (Bundle Set)",
+            "phase": 1,
+            "isBundle": True,
+            "availableNow": True,
+            "priceUsd": round(float(b.get("unit_amount_cents", 0)) / 100.0, 2),
+            "bundleNote": bm.get("note", "Save ~10% bundle discount · Ships together in 1 box"),
+            "description": bm.get("desc") or f"ForgeLayer Studio multi-piece gift bundle ({bsku}).",
+            "dims": "Multi-piece boxed set",
+            "tags": ["christmas", "holiday", "gift", "bundle", bsku.lower()],
+            "image": gallery[0] if gallery else phase1_render,
+            "gallery": gallery,
+            "language": "multi",
+            "regions": "global",
+            "status": "in_stock",
+            "stripeUrl": pl_url,
+            "url": pl_url,
+            "links": [{"label": "Buy Now · Stripe Checkout", "url": pl_url, "type": "stripe"}],
+        })
+
     for p in raw["products"]:
         sku = p["sku"]
         bbox = p.get("cad_stats", {}).get("bbox_mm", {})
@@ -259,7 +324,8 @@ def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
         img_path = f"assets/prints/{sku}.webp"
         phase_render = phase1_render if p.get("available_now") else phase2_render
         gallery = [x for x in [img_path, phase_render, *shared_studio] if x]
-        out.append({
+        pl_url = (p.get("stripe_payment_link") or stripe_by_sku.get(sku) or "").strip()
+        entry = {
             "id": f"print-{sku.lower()}",
             "sku": sku,
             "division": "prints",
@@ -280,7 +346,20 @@ def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
             "language": "multi",
             "regions": "global",
             "status": "in_stock" if p["available_now"] else "phase2_upcoming",
-        })
+        }
+        if pl_url.startswith("https://buy.stripe.com/"):
+            entry["stripeUrl"] = pl_url
+            entry["url"] = pl_url
+            entry["links"] = [{"label": "Buy Now · Stripe Checkout", "url": pl_url, "type": "stripe"}]
+        out.append(entry)
+
+    # Prioritize Gift Bundles, Stripe Instant-Checkout Bestsellers, Holiday SKUs, then Stock
+    out.sort(key=lambda x: (
+        not bool(x.get("isBundle")),
+        not bool(x.get("stripeUrl")),
+        not any(w in (x["title"] + " " + x["sku"]).lower() for w in ("xmas", "holiday", "snow", "3in1", "candle", "castle", "moon", "flex", "ctrl")),
+        not bool(x.get("availableNow")),
+    ))
     return out
 
 
@@ -733,6 +812,23 @@ def main() -> None:
         b["image"] = g[0]
 
     prints = build_prints_catalog(studio_map)
+
+    # Tag holiday gift funnels across all divisions for high-conversion Christmas filtering
+    holiday_kws = ("xmas", "holiday", "snow", "tree", "candle", "controller", "magsafe", "coaster", "coffee", "bible", "prayer", "devotional", "library", "vault", "gift", "bundle", "local keep")
+    for item in [*software, *books, *prints]:
+        gtags: set[str] = set()
+        text_hay = f"{item.get('title', '')} {item.get('sku', '')} {item.get('category', '')} {' '.join(item.get('tags', []))}".casefold()
+        if item.get("isBundle") or "bundle" in text_hay or "library" in text_hay or "vault" in text_hay:
+            gtags.add("bundle")
+        if item.get("stripeUrl"):
+            gtags.add("stripe-instant")
+        if 0 < float(item.get("priceUsd") or 0) <= 20.0:
+            gtags.add("under-20")
+        if any(k in text_hay for k in holiday_kws) or item.get("isBundle") or item.get("stripeUrl"):
+            gtags.add("holiday-gift")
+        if item.get("division") in ("books", "software"):
+            gtags.add("instant-digital")
+        item["giftTags"] = sorted(gtags)
     print_fallback = [
         x for x in [
             studio_map.get("shop_hero_banner", ""),

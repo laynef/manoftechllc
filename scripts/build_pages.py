@@ -195,6 +195,17 @@ def build_home(counts: dict) -> str:
       </div>
     </section>
 
+    <section class="holiday-bar" aria-label="Christmas 2026 Holiday Sale">
+      <div>
+        <strong>Christmas 2026 Gift Event · Order by Dec 18 for US 3D Print Delivery</strong>
+        <p>Save ~10% on ready-to-ship Holiday &amp; Desk 3D Print Gift Bundles (Cards, Apple Pay, Klarna, Afterpay, Affirm &amp; Cash App), or send Digital Books &amp; AI tools worldwide through Christmas Day with instant delivery.</p>
+      </div>
+      <div class="holiday-actions">
+        <button type="button" class="btn btn-primary" data-jump-gift="bundle">Shop Gift Bundles</button>
+        <button type="button" class="btn btn-secondary" data-jump-gift="stripe-instant">1-Click Checkout</button>
+      </div>
+    </section>
+
     <section id="catalog" aria-labelledby="catalog-heading">
       <h2 id="catalog-heading">All Man Of Tech LLC Products</h2>
 
@@ -205,6 +216,15 @@ def build_home(counts: dict) -> str:
           <button type="button" role="tab" id="tab-books" data-division="books" aria-selected="false" tabindex="-1" data-i18n="tabBooks">Books &amp; Bibles</button>
           <button type="button" role="tab" id="tab-prints" data-division="prints" aria-selected="false" tabindex="-1" data-i18n="tabPrints">3D Printed Hardware</button>
         </div>
+      </div>
+
+      <div id="gift-filter-bar" class="gift-chips" role="group" aria-label="Holiday gift collections">
+        <button type="button" class="gift-chip" data-gift="all" aria-pressed="true">All Items</button>
+        <button type="button" class="gift-chip" data-gift="bundle" aria-pressed="false">Holiday Gift Bundles (Save 10%+)</button>
+        <button type="button" class="gift-chip" data-gift="stripe-instant" aria-pressed="false">1-Click Stripe Checkout</button>
+        <button type="button" class="gift-chip" data-gift="under-20" aria-pressed="false">Under $20 Stocking Stuffers</button>
+        <button type="button" class="gift-chip" data-gift="holiday-gift" aria-pressed="false">Christmas &amp; Gift Picks</button>
+        <button type="button" class="gift-chip" data-gift="instant-digital" aria-pressed="false">Instant Digital Delivery</button>
       </div>
 
       <search>
