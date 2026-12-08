@@ -197,8 +197,8 @@ def build_home(counts: dict) -> str:
 
     <section class="holiday-bar" aria-label="Christmas 2026 Holiday Sale">
       <div>
-        <strong>Christmas 2026 Gift Event · Order by Dec 18 for US 3D Print Delivery</strong>
-        <p>Save ~10% on ready-to-ship Holiday &amp; Desk 3D Print Gift Bundles (Cards, Apple Pay, Klarna, Afterpay, Affirm &amp; Cash App), or send Digital Books &amp; AI tools worldwide through Christmas Day with instant delivery.</p>
+        <strong>Christmas 2026 Gift Event · Use Code <code>XMAS20</code> (20% Off) · Printed Gifts Ship by Dec 18</strong>
+        <p>Save up to 20% on Holiday 3D Print Gift Bundles + stack <code>XMAS20</code> at Stripe Checkout, or grab Instant Digital STL Packs, Books &amp; AI Tools 24/7 through Christmas Day with zero shipping wait.</p>
       </div>
       <div class="holiday-actions">
         <button type="button" class="btn btn-primary" data-jump-gift="bundle">Shop Gift Bundles</button>

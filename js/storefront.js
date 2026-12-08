@@ -595,6 +595,9 @@ export async function initStorefront(rootPrefix = "") {
     if (item.filament) addMeta("Material", item.filament);
     if (item.dims) addMeta("Dimensions", item.dims);
     if (item.bundleNote) addMeta("Bundle Option", item.bundleNote);
+    if (item.sku || item.id) {
+      addMeta("Product Detail Page URL", `https://manoftechllc.com/?sku=${encodeURIComponent(item.sku || item.id)}`);
+    }
     addMeta("Region", `${getCountryName(state.locale.country, state.locale.lang)} (${state.locale.country})`);
 
     bodyEl.append(metaList);
@@ -1019,7 +1022,23 @@ export async function initStorefront(rootPrefix = "") {
     btn.addEventListener("click", () => btn.closest("dialog")?.close());
   });
 
-  await loadCatalog().catch((err) => {
-    if (resultCount) resultCount.textContent = `Unable to load catalog: ${err.message}`;
-  });
+  await loadCatalog()
+    .then(() => {
+      const skuParam = new URLSearchParams(window.location.search).get("sku");
+      if (skuParam && state.catalog) {
+        const target = skuParam.trim().toUpperCase();
+        const allItems = [
+          ...(state.catalog.prints || []),
+          ...(state.catalog.books || []),
+          ...(state.catalog.software || []),
+        ];
+        const match = allItems.find(
+          (x) => String(x.sku || "").toUpperCase() === target || String(x.id || "").toUpperCase() === target
+        );
+        if (match) openDetailModal(match, 0);
+      }
+    })
+    .catch((err) => {
+      if (resultCount) resultCount.textContent = `Unable to load catalog: ${err.message}`;
+    });
 }

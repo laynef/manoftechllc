@@ -38,6 +38,9 @@ LIVE_CSV = resolve_latest_live_csv()
 PRINTS_JSON = (
     Path.home() / "Documents" / "3-D Printed Items" / "3d_print_shop" / "catalog" / "products.json"
 )
+DIGITAL_PRINTS_JSON = (
+    Path.home() / "Documents" / "3-D Printed Items" / "3d_print_shop" / "catalog" / "digital_products.json"
+)
 STRIPE_EXPORT_JSON = (
     Path.home() / "Documents" / "3-D Printed Items" / "3d_print_shop" / "marketing_assets" / "exports" / "stripe_products.json"
 )
@@ -259,12 +262,23 @@ def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
     if STRIPE_EXPORT_JSON.exists():
         sp = json.loads(STRIPE_EXPORT_JSON.read_text(encoding="utf-8"))
         for row in sp.get("products", []):
-            if row.get("sku") and row.get("payment_link"):
-                stripe_by_sku[row["sku"]] = str(row["payment_link"]).strip()
+            sku_key = (row.get("sku") or row.get("id") or "").strip()
+            if sku_key and row.get("payment_link"):
+                stripe_by_sku[sku_key] = str(row["payment_link"]).strip()
         bundles_raw = sp.get("bundles", [])
 
     # Feature Holiday & Desk Stripe Bundles first with composite multi-SKU galleries
     bundle_meta = {
+        "BUNDLE-XMAS-STOCKING": {
+            "category": "Holiday & Winter Gift Bundles",
+            "desc": "4-Pack Viral Christmas Stocking Stuffer Bundle in Matte Black PLA: Secret Gift-Card & Cash Puzzle Box (BLK-MAZEBOX-21), Pass-Through Vortex Spiral Cone (BLK-VORTEX-01), Articulated Flexi Desk Dragonette (BLK-FLEX-REX), and Mechanical Knurled Cryptex (BLK-CRYPTEX-14). Save 20% + use XMAS20 on Stripe Checkout.",
+            "note": "Save 20% + stack XMAS20 · Top viral Christmas 4-pack",
+        },
+        "BUNDLE-XMAS-COZY": {
+            "category": "Holiday & Winter Gift Bundles",
+            "desc": "3-Pack Cozy Holiday Home & Host Bundle in Matte Black PLA: Modern Twisted Spiral Holiday Tree (BLK-XMAS-06), Fluted Ribbed Planter Pot (BLK-WAVE-05), and 4-Piece Hex Coaster Set (BLK-COAST-25). Save 20% + instant Stripe Checkout.",
+            "note": "Save 20% + stack XMAS20 · Ready-to-ship host gift trio",
+        },
         "BUNDLE-HOLIDAY-2PK": {
             "category": "Holiday & Winter Gift Bundles",
             "desc": "2-piece Matte Black PLA Holiday Shelf Pair: 95mm Fluted Ribbed Planter Pot (BLK-WAVE-05) + 125mm Modern Twisted Spiral Holiday Tree (BLK-XMAS-06). Save ~10% and ship together in 1 box with instant Stripe Checkout.",
@@ -353,7 +367,45 @@ def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
             entry["links"] = [{"label": "Buy Now · Stripe Checkout", "url": pl_url, "type": "stripe"}]
         out.append(entry)
 
-    # Prioritize Gift Bundles, Stripe Instant-Checkout Bestsellers, Holiday SKUs, then Stock
+    # Also include Digital STL/3MF Instant Download Packs (Zero Printing / Zero Shipping Wait!)
+    if DIGITAL_PRINTS_JSON.exists():
+        dig_raw = json.loads(DIGITAL_PRINTS_JSON.read_text(encoding="utf-8"))
+        for dp in dig_raw.get("digital_products", []):
+            sku = dp["sku"]
+            lead = (dp.get("included_skus") or ["BLK-XMAS-06"])[0]
+            img_path = f"assets/prints/{lead}.webp"
+            inc_imgs = [f"assets/prints/{s}.webp" for s in (dp.get("included_skus") or [])[:4] if (ASSETS_PRINTS / f"{s}.webp").exists()]
+            gallery = list(dict.fromkeys([*inc_imgs, img_path, phase1_render, *shared_studio]))
+            gallery = [x for x in gallery if x]
+            pl_url = (dp.get("stripe_payment_link") or stripe_by_sku.get(sku) or "").strip()
+            dig_entry = {
+                "id": f"print-{sku.lower()}",
+                "sku": sku,
+                "division": "prints",
+                "title": dp["name"],
+                "category": dp.get("category", "Digital STL Instant Downloads"),
+                "filament": "Digital STL/3MF Pack (Instant ZIP)",
+                "phase": 0,
+                "isDigital": True,
+                "availableNow": True,
+                "priceUsd": float(dp["retail_price"]),
+                "bundleNote": dp.get("bundle_note", "Instant STL/3MF ZIP Download — No Shipping Wait"),
+                "description": dp.get("short_desc", ""),
+                "dims": "Instant Digital STL + 3MF ZIP",
+                "tags": dp.get("tags", []),
+                "image": gallery[0] if gallery else img_path,
+                "gallery": gallery,
+                "language": "multi",
+                "regions": "global",
+                "status": "in_stock",
+            }
+            if pl_url.startswith("https://buy.stripe.com/"):
+                dig_entry["stripeUrl"] = pl_url
+                dig_entry["url"] = pl_url
+                dig_entry["links"] = [{"label": "Instant Buy · Stripe", "url": pl_url, "type": "stripe"}]
+            out.append(dig_entry)
+
+    # Prioritize Gift Bundles, Stripe Instant-Checkout Bestsellers, Holiday SKUs, Digital STLs, then Stock
     out.sort(key=lambda x: (
         not bool(x.get("isBundle")),
         not bool(x.get("stripeUrl")),
@@ -814,7 +866,7 @@ def main() -> None:
     prints = build_prints_catalog(studio_map)
 
     # Tag holiday gift funnels across all divisions for high-conversion Christmas filtering
-    holiday_kws = ("xmas", "holiday", "snow", "tree", "candle", "controller", "magsafe", "coaster", "coffee", "bible", "prayer", "devotional", "library", "vault", "gift", "bundle", "local keep")
+    holiday_kws = ("xmas", "holiday", "snow", "tree", "candle", "controller", "magsafe", "coaster", "coffee", "bible", "prayer", "devotional", "library", "vault", "gift", "bundle", "local keep", "vortex", "pyramid", "mazebox", "cryptex", "flexi", "dragon", "fidget", "stl")
     for item in [*software, *books, *prints]:
         gtags: set[str] = set()
         text_hay = f"{item.get('title', '')} {item.get('sku', '')} {item.get('category', '')} {' '.join(item.get('tags', []))}".casefold()
@@ -826,7 +878,7 @@ def main() -> None:
             gtags.add("under-20")
         if any(k in text_hay for k in holiday_kws) or item.get("isBundle") or item.get("stripeUrl"):
             gtags.add("holiday-gift")
-        if item.get("division") in ("books", "software"):
+        if item.get("division") in ("books", "software") or item.get("isDigital"):
             gtags.add("instant-digital")
         item["giftTags"] = sorted(gtags)
     print_fallback = [
