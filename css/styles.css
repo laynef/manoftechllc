@@ -718,26 +718,152 @@
     font-size: 0.95rem;
   }
 
-  /* Product Card with Subgrid & Container Query */
+  /* Product Card & Interactive Slide Gallery */
   .card {
     container: card / inline-size;
     background: var(--bg-elevated);
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
-    padding: 1.15rem;
+    padding: 1.05rem;
     box-shadow: var(--shadow-sm);
     display: grid;
     grid-template-rows: auto auto 1fr auto;
     gap: 0.7rem;
   }
 
-  .card > img {
+  .gallery-box {
+    display: grid;
+    gap: 0.45rem;
+    min-inline-size: 0;
+  }
+
+  .gallery-stage {
+    position: relative;
     inline-size: 100%;
-    aspect-ratio: 520 / 410;
-    object-fit: cover;
+    aspect-ratio: 4 / 3;
     border-radius: var(--radius-sm);
     border: 1px solid var(--border);
     background: var(--bg-muted);
+    overflow: hidden;
+    touch-action: pan-y;
+  }
+
+  .gallery-box.is-large .gallery-stage {
+    aspect-ratio: 16 / 10;
+  }
+
+  .gallery-stage-trigger {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: zoom-in;
+  }
+
+  .gallery-box.is-large .gallery-stage-trigger {
+    cursor: default;
+  }
+
+  .gallery-img {
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: contain;
+    display: block;
+  }
+
+  .gallery-count {
+    position: absolute;
+    inset-block-start: 0.5rem;
+    inset-inline-end: 0.5rem;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.82);
+    color: #f8fafc;
+    font-size: 0.76rem;
+    font-weight: 700;
+    pointer-events: none;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .gallery-nav {
+    position: absolute;
+    inset-block-start: 50%;
+    transform: translateY(-50%);
+    inline-size: 38px;
+    block-size: 38px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: rgba(15, 23, 42, 0.76);
+    color: #ffffff;
+    cursor: pointer;
+    padding: 0;
+    transition: background-color 0.15s ease;
+  }
+
+  .gallery-box.is-large .gallery-nav {
+    inline-size: 44px;
+    block-size: 44px;
+  }
+
+  .gallery-nav:hover {
+    background: rgba(29, 78, 216, 0.92);
+  }
+
+  .gallery-nav-prev {
+    inset-inline-start: 0.45rem;
+  }
+
+  .gallery-nav-next {
+    inset-inline-end: 0.45rem;
+  }
+
+  .gallery-thumbs {
+    display: flex;
+    gap: 0.35rem;
+    overflow-x: auto;
+    padding-block: 0.15rem 0.25rem;
+    scrollbar-width: thin;
+    scroll-snap-type: x proximity;
+  }
+
+  .gallery-thumb {
+    flex: none;
+    inline-size: 54px;
+    block-size: 42px;
+    padding: 0;
+    border-radius: 0.4rem;
+    border: 2px solid var(--border);
+    background: var(--bg-muted);
+    overflow: hidden;
+    cursor: pointer;
+    opacity: 0.78;
+    scroll-snap-align: start;
+  }
+
+  .gallery-box.is-large .gallery-thumb {
+    inline-size: 80px;
+    block-size: 60px;
+  }
+
+  .gallery-thumb:hover {
+    opacity: 1;
+  }
+
+  .gallery-thumb[aria-current="true"] {
+    border-color: var(--accent);
+    opacity: 1;
+  }
+
+  .gallery-thumb img {
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+    display: block;
   }
 
   .card-header {
@@ -800,7 +926,7 @@
 
   /* Dialogs */
   dialog {
-    inline-size: min(640px, 100% - 2rem);
+    inline-size: min(860px, 100% - 2rem);
     max-block-size: calc(100dvh - 2rem);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);

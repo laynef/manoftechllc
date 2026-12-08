@@ -8,6 +8,20 @@ import {
 } from "./i18n.js";
 
 const PAGE_SIZE = 36;
+const LIVE_CACHE_KEY = "mot_live_feed_v2";
+const LIVE_CACHE_TTL_MS = 5 * 60 * 1000;
+const LAUNCH_CUTOFF_ISO = "2026-12-08T00:00:00Z";
+const RAW_CATALOG_URL = "https://raw.githubusercontent.com/laynef/manoftechllc/main/data/catalog.json";
+
+function normalizeGhSlug(url) {
+  if (!url || !url.includes("github.com/")) return "";
+  try {
+    const parts = new URL(url).pathname.replace(/^\/+|\/+$/g, "").split("/");
+    return parts.length >= 2 ? `${parts[0].toLowerCase()}/${parts[1].toLowerCase()}` : "";
+  } catch {
+    return "";
+  }
+}
 
 export async function initStorefront(rootPrefix = "") {
   initResponsiveNavbar();
@@ -48,20 +62,233 @@ export async function initStorefront(rootPrefix = "") {
 
   state.locale = initLocaleControls(syncLocaleState);
 
-  const loadCatalog = async () => {
-    const res = await fetch(`${rootPrefix}data/catalog.json`);
-    if (!res.ok) throw new Error("Failed to load product catalog");
-    state.catalog = await res.json();
-
+  const syncStatCounts = () => {
+    if (!state.catalog) return;
+    state.catalog.counts = {
+      software: state.catalog.software.length,
+      books: state.catalog.books.length,
+      prints: state.catalog.prints.length,
+      total: state.catalog.software.length + state.catalog.books.length + state.catalog.prints.length,
+    };
     const sEl = document.getElementById("stat-software");
     const bEl = document.getElementById("stat-books");
     const pEl = document.getElementById("stat-prints");
     if (sEl) sEl.textContent = String(state.catalog.counts.software);
     if (bEl) bEl.textContent = String(state.catalog.counts.books);
     if (pEl) pEl.textContent = String(state.catalog.counts.prints);
+  };
 
+  const updateSyncStatusText = (isoTime, isLive) => {
+    const el = document.getElementById("live-sync-status");
+    if (!el) return;
+    if (!isoTime) return;
+    try {
+      const formatted = new Intl.DateTimeFormat(state.locale.lang, {
+        dateStyle: "medium",
+        timeStyle: "short",
+      }).format(new Date(isoTime));
+      el.textContent = `${isLive ? "Live APIs & CDN synced" : "Catalog synced"}: ${formatted}`;
+    } catch {
+      el.textContent = `Catalog synced: ${isoTime}`;
+    }
+  };
+
+  const applyLiveFeed = (feed) => {
+    if (!state.catalog || !feed) return false;
+    let changed = false;
+    const software = state.catalog.software;
+
+    const lk = software.find((x) => x.id === "soft-localkeep-ai");
+    if (lk && Array.isArray(lk.links)) {
+      if (feed.releaseTag) {
+        const ghLink = lk.links.find((l) => l.type === "github");
+        const nextLabel = `Desktop Binaries (${feed.releaseTag})`;
+        if (ghLink && ghLink.label !== nextLabel) {
+          ghLink.label = nextLabel;
+          if (feed.releaseUrl) ghLink.url = feed.releaseUrl;
+          changed = true;
+        }
+      }
+      if (feed.pypiVersion) {
+        const pyLink = lk.links.find((l) => l.type === "pypi");
+        const nextLabel = `CLI on PyPI (v${feed.pypiVersion})`;
+        if (pyLink && pyLink.label !== nextLabel) {
+          pyLink.label = nextLabel;
+          changed = true;
+        }
+      }
+      if (feed.appStoreUrl && !lk.links.some((l) => l.type === "appstore")) {
+        lk.links.splice(1, 0, { label: "Apple App Store", url: feed.appStoreUrl, type: "appstore" });
+        if (Array.isArray(lk.platforms) && !lk.platforms.includes("Apple App Store")) {
+          lk.platforms.push("Apple App Store");
+        }
+        changed = true;
+      }
+    }
+
+    if (Array.isArray(feed.npmPackages)) {
+      const existingNpm = new Map();
+      for (const item of software) {
+        const urls = [item.url || "", ...((item.links || []).map((l) => l.url || ""))];
+        for (const u of urls) {
+          if (u.includes("npmjs.com/package/")) {
+            existingNpm.set(decodeURIComponent(u.split("/package/")[1].replace(/\/$/, "")), item);
+          }
+        }
+      }
+      for (const pkg of feed.npmPackages) {
+        if (!pkg.name || !pkg.version) continue;
+        const found = existingNpm.get(pkg.name);
+        const nextLabel = `Free · npm v${pkg.version}`;
+        if (found) {
+          if (found.priceLabel !== nextLabel) {
+            found.priceLabel = nextLabel;
+            changed = true;
+          }
+        } else if (pkg.name.startsWith("@lfaler/") || (pkg.date && pkg.date >= LAUNCH_CUTOFF_ISO)) {
+          const links = [{ label: `npm (v${pkg.version})`, url: pkg.npmUrl, type: "npm" }];
+          if (pkg.repoUrl) links.push({ label: "Source Repo", url: pkg.repoUrl, type: "github" });
+          software.push({
+            id: `npm-${pkg.name.replace(/^@/, "").replace(/\//g, "-")}`,
+            division: "software",
+            category: "Developer & Open-Source Tools",
+            title: pkg.name,
+            subtitle: pkg.description || `Published npm package v${pkg.version}`,
+            description: pkg.description || `${pkg.name} published by Man Of Tech LLC on npm.`,
+            priceUsd: 0,
+            priceLabel: nextLabel,
+            platforms: ["Node.js / npm"],
+            language: "multi",
+            status: "live",
+            url: pkg.npmUrl,
+            links,
+          });
+          changed = true;
+        }
+      }
+    }
+
+    if (Array.isArray(feed.githubRepos)) {
+      const knownSlugs = new Set(["laynef/manoftechllc"]);
+      for (const item of software) {
+        for (const u of [item.url || "", ...((item.links || []).map((l) => l.url || ""))]) {
+          const slug = normalizeGhSlug(u);
+          if (slug) knownSlugs.add(slug);
+        }
+      }
+      for (const r of feed.githubRepos) {
+        if (!r.fullName || knownSlugs.has(r.fullName.toLowerCase())) continue;
+        const links = [{ label: "GitHub Repo", url: r.htmlUrl, type: "github" }];
+        if (r.homepage && r.homepage.startsWith("https://") && r.homepage !== r.htmlUrl) {
+          links.unshift({ label: "Product Site", url: r.homepage, type: "web" });
+        }
+        software.push({
+          id: `gh-${r.name.toLowerCase()}`,
+          division: "software",
+          category: r.name.toLowerCase().includes("localkeep") ? "AI & Developer Integrations" : "Developer & Open-Source Tools",
+          title: r.name,
+          subtitle: (r.description || "Open-source software by Man Of Tech LLC").slice(0, 90),
+          description: r.description || `Public GitHub repository ${r.fullName} by Man Of Tech LLC.`,
+          priceUsd: 0,
+          priceLabel: "Free · GitHub",
+          platforms: [r.language || "GitHub"],
+          language: "multi",
+          status: "live",
+          url: links[0].url,
+          links,
+        });
+        knownSlugs.add(r.fullName.toLowerCase());
+        changed = true;
+      }
+    }
+
+    return changed;
+  };
+
+  const hydrateLiveSources = async () => {
+    try {
+      const cachedRaw = localStorage.getItem(LIVE_CACHE_KEY);
+      if (cachedRaw) {
+        const cached = JSON.parse(cachedRaw);
+        if (cached && Date.now() - cached.fetchedAt < LIVE_CACHE_TTL_MS) {
+          if (applyLiveFeed(cached.feed)) {
+            syncStatCounts();
+            populateFilters();
+            renderCatalog();
+          }
+          updateSyncStatusText(cached.fetchedAt, true);
+          return;
+        }
+      }
+    } catch { /* ignore storage errors */ }
+
+    const safeJson = async (url) => {
+      try {
+        const r = await fetch(url, { cache: "no-store" });
+        return r.ok ? await r.json() : null;
+      } catch {
+        return null;
+      }
+    };
+
+    const [rawCatalogRes, pypiRes, itunesRes, npmRes] = await Promise.all([
+      safeJson(RAW_CATALOG_URL),
+      safeJson("https://pypi.org/pypi/local-keep-ai-cli/json"),
+      safeJson("https://itunes.apple.com/lookup?id=6766969757"),
+      safeJson("https://registry.npmjs.org/-/v1/search?text=maintainer:lfaler&size=50"),
+    ]);
+
+    if (
+      rawCatalogRes?.updatedAt
+      && state.catalog?.updatedAt
+      && new Date(rawCatalogRes.updatedAt) > new Date(state.catalog.updatedAt)
+    ) {
+      state.catalog = rawCatalogRes;
+      syncStatCounts();
+      populateFilters();
+      renderCatalog();
+    }
+
+    const feed = {
+      releaseTag: "",
+      releaseUrl: "",
+      pypiVersion: pypiRes?.info?.version || "",
+      appStoreUrl: itunesRes?.results?.[0]?.trackViewUrl || "",
+      npmPackages: Array.isArray(npmRes?.objects)
+        ? npmRes.objects.map((o) => ({
+            name: o.package?.name,
+            version: o.package?.version,
+            description: o.package?.description || "",
+            date: o.package?.date || "",
+            npmUrl: o.package?.links?.npm || `https://www.npmjs.com/package/${o.package?.name}`,
+            repoUrl: o.package?.links?.repository || "",
+          }))
+        : [],
+      githubRepos: [],
+    };
+
+    try {
+      localStorage.setItem(LIVE_CACHE_KEY, JSON.stringify({ fetchedAt: Date.now(), feed }));
+    } catch { /* ignore quota errors */ }
+
+    if (applyLiveFeed(feed)) {
+      syncStatCounts();
+      populateFilters();
+      renderCatalog();
+    }
+    updateSyncStatusText(Date.now(), true);
+  };
+
+  const loadCatalog = async () => {
+    const res = await fetch(`${rootPrefix}data/catalog.json`, { cache: "no-cache" });
+    if (!res.ok) throw new Error("Failed to load product catalog");
+    state.catalog = await res.json();
+
+    syncStatCounts();
+    updateSyncStatusText(state.catalog.updatedAt, false);
     populateFilters();
     renderCatalog();
+    void hydrateLiveSources();
   };
 
   const allItems = () => {
@@ -161,7 +388,137 @@ export async function initStorefront(rootPrefix = "") {
     return list;
   };
 
-  const openDetailModal = (item) => {
+  const resolveGallery = (item) => {
+    const raw = [];
+    if (Array.isArray(item.gallery)) raw.push(...item.gallery);
+    if (item.image) raw.push(item.image);
+    const divFallback = state.catalog?.fallbackGalleries?.[item.division]
+      || state.catalog?.fallbackGalleries?.software
+      || ["assets/studio/shop_hero_banner.webp", "assets/software/localkeep-hero.webp"];
+    const dedup = [...new Set(raw.filter(Boolean))];
+    for (const fb of divFallback) {
+      if (dedup.length >= 2) break;
+      if (fb && !dedup.includes(fb)) dedup.push(fb);
+    }
+    return dedup.length ? dedup : ["assets/studio/shop_hero_banner.webp"];
+  };
+
+  const buildSlideGallery = (item, { large = false, startIndex = 0, onOpenDetail = null, onSlideChange = null } = {}) => {
+    const slides = resolveGallery(item);
+    let idx = ((startIndex % slides.length) + slides.length) % slides.length;
+    const altBase = item.filament ? `${item.title} (${item.filament})` : item.title;
+    const fbImg = `${rootPrefix}${state.catalog?.fallbackGalleries?.[item.division]?.[0] || "assets/studio/shop_hero_banner.webp"}`;
+
+    const wrap = document.createElement("div");
+    wrap.className = `gallery-box${large ? " is-large" : ""}`;
+
+    const stage = document.createElement("div");
+    stage.className = "gallery-stage";
+
+    const trigger = document.createElement(large ? "div" : "button");
+    trigger.className = "gallery-stage-trigger";
+    if (!large) {
+      trigger.type = "button";
+      trigger.setAttribute("aria-label", `Inspect all ${slides.length} images for ${item.title}`);
+      trigger.addEventListener("click", () => {
+        if (onOpenDetail) onOpenDetail(idx);
+      });
+    }
+
+    const img = document.createElement("img");
+    img.className = "gallery-img";
+    img.width = large ? 800 : 520;
+    img.height = large ? 500 : 390;
+    img.loading = large ? "eager" : "lazy";
+    img.addEventListener("error", () => {
+      if (img.src !== fbImg) img.src = fbImg;
+    });
+    trigger.append(img);
+    stage.append(trigger);
+
+    const counter = document.createElement("span");
+    counter.className = "gallery-count";
+    stage.append(counter);
+
+    const thumbButtons = [];
+    const setSlide = (nextIdx) => {
+      idx = ((nextIdx % slides.length) + slides.length) % slides.length;
+      const src = `${rootPrefix}${slides[idx]}`;
+      img.src = src;
+      img.alt = `${altBase} — visual ${idx + 1} of ${slides.length}`;
+      counter.textContent = `${idx + 1} / ${slides.length}`;
+      thumbButtons.forEach((btn, bIdx) => {
+        if (bIdx === idx) {
+          btn.setAttribute("aria-current", "true");
+          if (large) btn.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
+        } else {
+          btn.removeAttribute("aria-current");
+        }
+      });
+      if (onSlideChange) onSlideChange(src, idx);
+    };
+
+    if (slides.length > 1) {
+      const makeNav = (dir, cls, label, pathD) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `gallery-nav ${cls}`;
+        btn.setAttribute("aria-label", `${label} (${item.title})`);
+        btn.innerHTML = `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="${pathD}"/></svg>`;
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          setSlide(idx + dir);
+        });
+        return btn;
+      };
+      stage.append(
+        makeNav(-1, "gallery-nav-prev", "Previous image", "M15 18l-6-6 6-6"),
+        makeNav(1, "gallery-nav-next", "Next image", "M9 18l6-6-6-6"),
+      );
+
+      let startX = null;
+      stage.addEventListener("pointerdown", (e) => { startX = e.clientX; });
+      stage.addEventListener("pointerup", (e) => {
+        if (startX === null) return;
+        const dx = e.clientX - startX;
+        startX = null;
+        if (Math.abs(dx) > 36) setSlide(idx + (dx < 0 ? 1 : -1));
+      });
+    }
+
+    wrap.append(stage);
+
+    if (slides.length > 1) {
+      const strip = document.createElement("div");
+      strip.className = "gallery-thumbs";
+      strip.setAttribute("aria-label", `${item.title} thumbnails`);
+      slides.forEach((slidePath, sIdx) => {
+        const tb = document.createElement("button");
+        tb.type = "button";
+        tb.className = "gallery-thumb";
+        tb.setAttribute("aria-label", `View visual ${sIdx + 1} of ${slides.length}`);
+        const tImg = document.createElement("img");
+        tImg.src = `${rootPrefix}${slidePath}`;
+        tImg.alt = "";
+        tImg.width = large ? 80 : 54;
+        tImg.height = large ? 60 : 42;
+        tImg.loading = "lazy";
+        tImg.addEventListener("error", () => {
+          if (tImg.src !== fbImg) tImg.src = fbImg;
+        });
+        tb.append(tImg);
+        tb.addEventListener("click", () => setSlide(sIdx));
+        thumbButtons.push(tb);
+        strip.append(tb);
+      });
+      wrap.append(strip);
+    }
+
+    setSlide(idx);
+    return { element: wrap, step: (delta) => setSlide(idx + delta), currentSrc: () => `${rootPrefix}${slides[idx]}`, currentIndex: () => idx };
+  };
+
+  const openDetailModal = (item, startIndex = 0) => {
     if (!detailDialog) return;
     const titleEl = document.getElementById("detail-title");
     const bodyEl = document.getElementById("detail-body");
@@ -172,16 +529,32 @@ export async function initStorefront(rootPrefix = "") {
     bodyEl.replaceChildren();
     actionsEl.replaceChildren();
 
-    if (item.image) {
-      const img = document.createElement("img");
-      img.src = `${rootPrefix}${item.image}`;
-      img.alt = `${item.title} (${item.filament})`;
-      img.width = 520;
-      img.height = 410;
-      img.style.borderRadius = "0.625rem";
-      img.style.marginBlockEnd = "0.85rem";
-      bodyEl.append(img);
+    const downloadAssetLink = document.createElement("a");
+    downloadAssetLink.className = "btn btn-secondary";
+    downloadAssetLink.target = "_blank";
+    downloadAssetLink.rel = "noopener";
+    downloadAssetLink.setAttribute("download", "");
+    downloadAssetLink.textContent = "Open / Save Current Image";
+
+    const galleryCtrl = buildSlideGallery(item, {
+      large: true,
+      startIndex,
+      onSlideChange: (src) => {
+        downloadAssetLink.href = src;
+      },
+    });
+    galleryCtrl.element.style.marginBlockEnd = "1rem";
+    bodyEl.append(galleryCtrl.element);
+    downloadAssetLink.href = galleryCtrl.currentSrc();
+
+    if (detailDialog._keyHandler) {
+      detailDialog.removeEventListener("keydown", detailDialog._keyHandler);
     }
+    detailDialog._keyHandler = (e) => {
+      if (e.key === "ArrowLeft") galleryCtrl.step(-1);
+      else if (e.key === "ArrowRight") galleryCtrl.step(1);
+    };
+    detailDialog.addEventListener("keydown", detailDialog._keyHandler);
 
     const pDesc = document.createElement("p");
     pDesc.textContent = item.description;
@@ -248,6 +621,7 @@ export async function initStorefront(rootPrefix = "") {
       actionsEl.append(btn);
     }
 
+    actionsEl.append(downloadAssetLink);
     detailDialog.showModal();
   };
 
@@ -279,15 +653,11 @@ export async function initStorefront(rootPrefix = "") {
       const card = document.createElement("article");
       card.className = "card";
 
-      if (item.image) {
-        const img = document.createElement("img");
-        img.src = `${rootPrefix}${item.image}`;
-        img.alt = `${item.title} (${item.filament})`;
-        img.width = 520;
-        img.height = 410;
-        img.loading = "lazy";
-        card.append(img);
-      }
+      const galleryCtrl = buildSlideGallery(item, {
+        large: false,
+        onOpenDetail: (slideIdx) => openDetailModal(item, slideIdx),
+      });
+      card.append(galleryCtrl.element);
 
       const header = document.createElement("div");
       header.className = "card-header";
@@ -390,7 +760,7 @@ export async function initStorefront(rootPrefix = "") {
       detailBtn.className = "btn btn-secondary";
       detailBtn.textContent = "Details";
       detailBtn.setAttribute("aria-label", `Details for ${item.title}`);
-      detailBtn.addEventListener("click", () => openDetailModal(item));
+      detailBtn.addEventListener("click", () => openDetailModal(item, galleryCtrl.currentIndex()));
       footer.append(detailBtn);
 
       card.append(header, bodyWrap, footer);

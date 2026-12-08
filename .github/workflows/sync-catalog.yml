@@ -1,0 +1,41 @@
+name: Sync Live Product Catalog
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: catalog-live-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Sync live public product sources
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          STRIPE_READONLY_KEY: ${{ secrets.STRIPE_READONLY_KEY }}
+        run: |
+          python3 scripts/sync_live_catalog.py
+
+      - name: Commit and push updated catalog
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add data/catalog.json index.html 404.html support/ support.html privacy/ privacy.html terms/ terms.html refunds/ refunds.html sitemap.xml robots.txt
+            git commit -m "chore: sync live product catalog"
+            git push
+          else
+            echo "Catalog already up to date."
+          fi

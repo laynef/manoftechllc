@@ -6,29 +6,35 @@ from __future__ import annotations
 import csv
 import json
 import re
+import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import media_builder
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS_PRINTS = ROOT / "assets" / "prints"
 ASSETS_STUDIO = ROOT / "assets" / "studio"
 DATA_DIR = ROOT / "data"
 
-CHANNEL_CSV = (
-    Path.home()
-    / "Desktop"
-    / "A Follower of Christ"
-    / "Publishing_Pipelines"
-    / "automation_state"
-    / "product_channel_catalog.csv"
-)
-LIVE_CSV = (
-    Path.home()
-    / "Desktop"
-    / "A Follower of Christ"
-    / "Publishing_Pipelines"
-    / "LIVE_AND_SUBMITTED_PRODUCTS_2026-12-07.csv"
-)
+PIPELINE_DIR = Path.home() / "Desktop" / "A Follower of Christ" / "Publishing_Pipelines"
+CHANNEL_CSV = PIPELINE_DIR / "automation_state" / "product_channel_catalog.csv"
+
+
+def resolve_latest_live_csv() -> Path:
+    candidates = sorted(
+        PIPELINE_DIR.glob("LIVE_AND_SUBMITTED_PRODUCTS_*.csv"),
+        key=lambda p: p.name,
+        reverse=True,
+    )
+    if candidates:
+        return candidates[0]
+    return PIPELINE_DIR / "LIVE_AND_SUBMITTED_PRODUCTS_2026-12-07.csv"
+
+
+LIVE_CSV = resolve_latest_live_csv()
 PRINTS_JSON = (
     Path.home() / "Documents" / "3-D Printed Items" / "3d_print_shop" / "catalog" / "products.json"
 )
@@ -75,8 +81,9 @@ def classify_book_category(title: str) -> str:
 
 
 def build_books_catalog() -> list[dict]:
-    c1 = list(csv.DictReader(CHANNEL_CSV.open(newline="", encoding="utf-8-sig")))
-    c2 = list(csv.DictReader(LIVE_CSV.open(newline="", encoding="utf-8-sig")))
+    live_csv = resolve_latest_live_csv()
+    c1 = list(csv.DictReader(CHANNEL_CSV.open(newline="", encoding="utf-8-sig"))) if CHANNEL_CSV.exists() else []
+    c2 = list(csv.DictReader(live_csv.open(newline="", encoding="utf-8-sig"))) if live_csv.exists() else []
 
     by_url: dict[str, dict] = {}
     for row in c1:
@@ -177,10 +184,32 @@ def build_books_catalog() -> list[dict]:
                 "regions": "global",
             }
 
+    CUSTOM_BOOK_COPY = {
+        "payhip-bwprs": "Complete 9-book Berean Standard Bible devotional and Scripture study collection featuring 31 Days of Unshakeable Peace, Proverbs Wisdom in 3 Minutes, 40 Days Through the Wilderness, Blue-Collar & Entrepreneur Devotional, 100 Days of Gratitude & Praise, Names & Covenant Promises of God, Rooted in Christ, The Covenant Home, and Light in the Valley.",
+        "payhip-zpmh7": "Complete 7-book Berean Standard Bible prayer library covering bold Scriptural prayers, midnight watch peace, praying God's promises for children and grandchildren, 5-minute morning resets, large-print bedside healing prayers, courtroom petition journals, and the prayers of Jesus and the apostles.",
+        "payhip-twmu7": "Complete 7-book Christian deliverance and spiritual warfare library: 21-Day Deliverance Manual, Spiritual Warfare Pocket Guide, Breaking Strongholds, Prayers That Break Chains for Families, Armor of God Tactical Field Guide, Complete Scripture Deliverance Manual, and Psalms of Deliverance.",
+        "payhip-uaqcx": "Flagship 12-title Berean Standard Bible study library anchored by the Momentum Bible (all 66 books ordered shortest-to-longest), Fast-Track New Testament, reading plans, workbooks, and Scripture study journals.",
+        "payhip-p4t20": "Full 691-page Open English Bible (Commonwealth spelling edition) featuring the complete New Testament and selected Old Testament books formatted in a clean, distraction-free study PDF.",
+        "payhip-bspnj": "Full 691-page Open English Bible (U.S. spelling edition) featuring the complete New Testament and selected Old Testament books formatted in a clean, distraction-free study PDF.",
+    }
+    internal_markers = (
+        "payhip analytics",
+        "independently checked",
+        "seller visits",
+        "checkout starts",
+        "performance fields",
+        "payhip active listing verified",
+        "add to cart and buy now",
+    )
+
     books = list(by_url.values())
     for b in books:
-        if not b["description"]:
-            b["description"] = f"{b['title']} — {b['format']}."
+        raw_desc = (b.get("description") or "").strip()
+        low = raw_desc.casefold()
+        if b["id"] in CUSTOM_BOOK_COPY:
+            b["description"] = CUSTOM_BOOK_COPY[b["id"]]
+        elif not raw_desc or any(m in low for m in internal_markers):
+            b["description"] = f"{b['title']} — {b['format']} ({b.get('languageLabel') or 'Multilingual'})."
     books.sort(key=lambda x: (-x["priceUsd"], x["title"].casefold()))
     return books
 
@@ -193,25 +222,34 @@ def convert_images() -> dict[str, str]:
     studio_map = {}
     for png in sorted(STUDIO_DIR.glob("*.png")):
         out = ASSETS_STUDIO / f"{png.stem}.webp"
-        with Image.open(png) as im:
-            im.thumbnail((1280, 960), Image.Resampling.LANCZOS)
-            im.save(out, "WEBP", quality=82, method=6)
+        if not out.exists() or png.stat().st_mtime > out.stat().st_mtime:
+            with Image.open(png) as im:
+                im.thumbnail((1280, 960), Image.Resampling.LANCZOS)
+                im.save(out, "WEBP", quality=82, method=4)
         studio_map[png.stem] = f"assets/studio/{out.name}"
 
     # Convert all 264 SKU CAD previews to compact 520x410 WebP
     for png in sorted(PREVIEWS_DIR.glob("*_cad.png")):
         sku = png.name.removesuffix("_cad.png")
         out = ASSETS_PRINTS / f"{sku}.webp"
-        with Image.open(png) as im:
-            im.thumbnail((520, 410), Image.Resampling.LANCZOS)
-            im.save(out, "WEBP", quality=80, method=6)
+        if not out.exists() or png.stat().st_mtime > out.stat().st_mtime:
+            with Image.open(png) as im:
+                im.thumbnail((520, 410), Image.Resampling.LANCZOS)
+                im.save(out, "WEBP", quality=80, method=4)
 
     return studio_map
 
 
-def build_prints_catalog() -> list[dict]:
+def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
     raw = json.loads(PRINTS_JSON.read_text(encoding="utf-8"))
     out = []
+    phase1_render = studio_map.get("phase1_planter_holiday", "")
+    phase2_render = studio_map.get("phase2_white_clear_pa612cf", "")
+    shared_studio = [
+        studio_map.get("catalog_lookbook_grid", ""),
+        studio_map.get("shop_hero_banner", ""),
+        studio_map.get("social_promo_card", ""),
+    ]
     for p in raw["products"]:
         sku = p["sku"]
         bbox = p.get("cad_stats", {}).get("bbox_mm", {})
@@ -219,6 +257,8 @@ def build_prints_catalog() -> list[dict]:
         mins = round((p.get("print_time_seconds") or 0) / 60)
         grams = p.get("slice_metrics", {}).get("filament_grams") or p.get("cad_stats", {}).get("estimated_filament_g")
         img_path = f"assets/prints/{sku}.webp"
+        phase_render = phase1_render if p.get("available_now") else phase2_render
+        gallery = [x for x in [img_path, phase_render, *shared_studio] if x]
         out.append({
             "id": f"print-{sku.lower()}",
             "sku": sku,
@@ -236,6 +276,7 @@ def build_prints_catalog() -> list[dict]:
             "printMinutes": mins,
             "tags": p.get("tags", []),
             "image": img_path,
+            "gallery": gallery,
             "language": "multi",
             "regions": "global",
             "status": "in_stock" if p["available_now"] else "phase2_upcoming",
@@ -653,14 +694,56 @@ def build_software_catalog() -> list[dict]:
     ]
 
 
+def attach_software_galleries(software: list[dict], sw_galleries: dict[str, list[str]]) -> list[str]:
+    pkg_commands = {
+        "dev-npm-cli-builder": ("npm install @lfaler/cli-builder", ["Fluent CLI command & flag builder", "Zero boilerplate argument parsing", "Automated help menus & validation"]),
+        "dev-npm-csv-json": ("npm install @lfaler/csv-to-json", ["Streams large CSV files to clean JSON", "Automatic header normalization", "Node.js TypeScript/ESM ready"]),
+        "dev-npm-retro-rn": ("npm install @lfaler/retro-react-native", ["Translates CSS rules into React Native styles", "Speeds up cross-platform UI styling", "Lightweight AST transform"]),
+        "dev-node-multithreaded": ("git clone https://github.com/laynef/Make-Your-Nodejs-Server-Multithreaded", ["Drop-in cluster & worker scaling helper", "Distributes traffic across all CPU cores", "Zero rewrite needed for Node servers"]),
+        "dev-railsonnode": ("git clone https://github.com/laynef/RailsOnNode", ["Full-stack Node.js MVC & API generator", "Paired RailsPlusPlus & LaravelPlusPlus suites", "Automatic route & OpenAPI scaffolding"]),
+        "dev-honeybee": ("git clone https://github.com/laynef/HoneyBeeSpellchecker", ["Fast spellchecking & edit-distance scoring", "Includes node-secure-cors strict middleware", "Zero external runtime bloat"]),
+    }
+    fallback = sw_galleries.get("__fallback__", [])
+    for s in software:
+        if s["id"] in sw_galleries and sw_galleries[s["id"]]:
+            gallery = sw_galleries[s["id"]]
+        elif s["id"] in pkg_commands:
+            cmd, feats = pkg_commands[s["id"]]
+            gallery = media_builder.build_package_gallery(s["id"], s["title"], s.get("subtitle", ""), s.get("url", ""), cmd, feats)
+        else:
+            gallery = list(fallback)
+        s["gallery"] = gallery
+        s["image"] = gallery[0]
+    return fallback
+
+
 def main() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     studio_map = convert_images()
+    sw_galleries = media_builder.build_software_galleries()
+    book_assets, _, book_fallback = media_builder.build_books_assets()
+
     software = build_software_catalog()
+    sw_fallback = attach_software_galleries(software, sw_galleries)
+
     books = build_books_catalog()
-    prints = build_prints_catalog()
+    for b in books:
+        g = media_builder.assign_book_gallery(b, book_assets, book_fallback)
+        b["gallery"] = g
+        b["image"] = g[0]
+
+    prints = build_prints_catalog(studio_map)
+    print_fallback = [
+        x for x in [
+            studio_map.get("shop_hero_banner", ""),
+            studio_map.get("catalog_lookbook_grid", ""),
+            studio_map.get("phase1_planter_holiday", ""),
+            studio_map.get("social_promo_card", ""),
+        ] if x
+    ]
 
     catalog = {
+        "updatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         "company": {
             "name": "Man Of Tech LLC",
             "owner": "Layne Faler",
@@ -671,6 +754,11 @@ def main() -> None:
             "address": "611 N Occidental Boulevard, Apt 9, Los Angeles, CA 90026, United States",
         },
         "studioImages": studio_map,
+        "fallbackGalleries": {
+            "software": sw_fallback,
+            "books": book_fallback,
+            "prints": print_fallback,
+        },
         "counts": {
             "software": len(software),
             "books": len(books),

@@ -91,11 +91,11 @@ def page_shell(
       <div class="locale-controls">
         <div class="locale-field">
           <label for="country-select" data-i18n="countryLabel">Country</label>
-          <select id="country-select" autocomplete="country"></select>
+          <select id="country-select" autocomplete="country"><option value="US" selected>United States (US)</option></select>
         </div>
         <div class="locale-field">
           <label for="language-select" data-i18n="languageLabel">Language</label>
-          <select id="language-select"></select>
+          <select id="language-select"><option value="en" selected>English</option></select>
         </div>
       </div>
     </div>
@@ -227,7 +227,7 @@ def build_home(counts: dict) -> str:
 
       <div class="result-summary">
         <span id="result-count" role="status" aria-live="polite">Loading catalog...</span>
-        <span>All USD prices include localized currency estimates for your selected country.</span>
+        <span id="live-sync-status">Live catalog · Localized currency estimates active</span>
       </div>
 
       <div id="catalog-grid" class="catalog-grid"></div>
