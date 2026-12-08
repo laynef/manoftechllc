@@ -26,7 +26,7 @@ def main() -> int:
     run([sys.executable, str(SCRIPTS / "sync_live_catalog.py")])
     run([sys.executable, str(SCRIPTS / "build_pages.py")])
 
-    diff = run(["git", "status", "--porcelain", "--", "data", "assets", "*.html", "support", "privacy", "terms", "refunds", "sitemap.xml", "robots.txt"])
+    diff = run(["git", "status", "--porcelain", "--", "data", "assets", "*.html", "p", "go", "markets", "support", "privacy", "terms", "refunds", "sitemap.xml", "robots.txt"])
     changed_files = [line.strip() for line in diff.stdout.splitlines() if line.strip()]
 
     # Only commit if actual catalog items/pages changed beyond just updatedAt timestamp
@@ -36,7 +36,7 @@ def main() -> int:
         print("Local sync complete: everything is already up to date on origin/main.")
         return 0
 
-    run(["git", "add", "data/catalog.json", "assets", "index.html", "404.html", "support", "support.html", "privacy", "privacy.html", "terms", "terms.html", "refunds", "refunds.html", "sitemap.xml", "robots.txt"])
+    run(["git", "add", "data/catalog.json", "data/links.json", "assets", "index.html", "404.html", "p", "go", "markets", "markets.html", "support", "support.html", "privacy", "privacy.html", "terms", "terms.html", "refunds", "refunds.html", "sitemap.xml", "robots.txt"])
     ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%MZ")
     commit = run(["git", "commit", "-m", f"Sync live product catalog ({ts})"], check=False)
     if commit.returncode == 0:

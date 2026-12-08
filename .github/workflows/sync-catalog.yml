@@ -33,7 +33,7 @@ jobs:
           if [ -n "$(git status --porcelain)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add data/catalog.json index.html 404.html support/ support.html privacy/ privacy.html terms/ terms.html refunds/ refunds.html sitemap.xml robots.txt
+            git add data/catalog.json data/links.json index.html 404.html p/ go/ markets/ markets.html support/ support.html privacy/ privacy.html terms/ terms.html refunds/ refunds.html sitemap.xml robots.txt
             git commit -m "chore: sync live product catalog"
             git push
           else
