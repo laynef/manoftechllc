@@ -48,7 +48,6 @@ def page_shell(
   <meta property="og:url" content="https://manoftechllc.com{canonical}">
   {extra_head}
   <link rel="stylesheet" href="{prefix}css/styles.css?v={v}">
-  {f'<link rel="preload" as="fetch" href="{prefix}data/catalog.json?v={v}" crossorigin>' if canonical == "/" else ""}
 </head>
 <body>
   <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
