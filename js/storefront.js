@@ -64,6 +64,52 @@ export async function initStorefront(rootPrefix = "") {
 
   state.locale = initLocaleControls(syncLocaleState);
 
+  const getSeasonalPromo = () => {
+    const now = Date.now();
+    const jan2027 = Date.parse("2027-01-01T08:00:00Z");
+    const postDec17 = Date.parse("2026-12-18T08:00:00Z");
+    if (now >= jan2027) {
+      return {
+        code: "SAVE15",
+        buttonLabel: "Copy Code: SAVE15 (15% Off)",
+        titleHtml: "Man Of Tech Storefront Sale · Use Code <code>SAVE15</code> (or <code>NEWYEAR15</code>) for 15% OFF",
+        copyHtml: "Save 15% sitewide on physical 3D-printed hardware, Gift Bundles &amp; Digital STL Packs (Apple Pay, Klarna, Afterpay, Affirm, Cash App &amp; Cards) with Free Standard US Shipping and instant 24/7 digital delivery.",
+        bundlePrefix: "Value Bundle",
+      };
+    }
+    if (now >= postDec17) {
+      return {
+        code: "XMAS20",
+        buttonLabel: "Copy Code: XMAS20 (20% Off)",
+        titleHtml: "Instant Holiday Downloads · Use Code <code>XMAS20</code> for 20% OFF Through Dec 31",
+        copyHtml: "Download Digital STL Packs (up to 68 models), Books &amp; AI tools instantly 24/7 through Christmas &amp; New Year&rsquo;s! Physical 3D prints ship next production batch with Free US Shipping or $9.95 Priority Rush. Year-round 15% off with <code>SAVE15</code>.",
+        bundlePrefix: "Gift Bundle",
+      };
+    }
+    return {
+      code: "XMAS20",
+      buttonLabel: "Copy Code: XMAS20 (20% Off)",
+      titleHtml: "Christmas 2026 Sale · Use Code <code>XMAS20</code> for 20% OFF + Free US Shipping",
+      copyHtml: "Order physical 3D-printed gifts &amp; Holiday Bundles by Dec 17 with Free Standard US Shipping or optional $9.95 Priority Christmas Rush (Apple Pay, Klarna, Afterpay, Affirm, Cash App &amp; Cards), or download STL Packs, Books &amp; AI tools 24/7 right through Christmas Day. Year-round 15% off with <code>SAVE15</code> or <code>NEWYEAR15</code>.",
+      bundlePrefix: "Holiday Bundle",
+    };
+  };
+
+  const syncSeasonalBanner = () => {
+    const promo = getSeasonalPromo();
+    const titleEl = document.getElementById("seasonal-bar-title");
+    const copyEl = document.getElementById("seasonal-bar-copy");
+    const copyBtn = document.getElementById("copy-xmas-code-btn");
+    if (titleEl) titleEl.innerHTML = promo.titleHtml;
+    if (copyEl) copyEl.innerHTML = promo.copyHtml;
+    if (copyBtn) {
+      copyBtn.setAttribute("data-promo", promo.code);
+      if (!copyBtn.textContent.startsWith("Copied ")) {
+        copyBtn.textContent = promo.buttonLabel;
+      }
+    }
+  };
+
   const syncStatCounts = () => {
     if (!state.catalog) return;
     state.catalog.counts = {
@@ -75,9 +121,20 @@ export async function initStorefront(rootPrefix = "") {
     const sEl = document.getElementById("stat-software");
     const bEl = document.getElementById("stat-books");
     const pEl = document.getElementById("stat-prints");
+    const stripeEl = document.getElementById("stripe-chip-count");
+    const bundleEl = document.getElementById("bundle-chip-count");
     if (sEl) sEl.textContent = String(state.catalog.counts.software);
     if (bEl) bEl.textContent = String(state.catalog.counts.books);
     if (pEl) pEl.textContent = String(state.catalog.counts.prints);
+    if (stripeEl) {
+      const nStripe = state.catalog.prints.filter((x) => x.stripeUrl).length;
+      if (nStripe > 0) stripeEl.textContent = String(nStripe);
+    }
+    if (bundleEl) {
+      const nBundles = state.catalog.prints.filter((x) => x.isBundle).length;
+      if (nBundles > 0) bundleEl.textContent = String(nBundles);
+    }
+    syncSeasonalBanner();
   };
 
   const updateSyncStatusText = (isoTime, isLive) => {
@@ -588,20 +645,21 @@ export async function initStorefront(rootPrefix = "") {
       catBadge.textContent = item.category;
       badges.append(catBadge);
 
+      const seasonalPromo = getSeasonalPromo();
       if (item.isBundle) {
         const bBadge = document.createElement("span");
         bBadge.className = "badge badge-upcoming";
-        bBadge.textContent = "Holiday Bundle · Stack XMAS20";
+        bBadge.textContent = `${seasonalPromo.bundlePrefix} · Stack ${seasonalPromo.code}`;
         badges.append(bBadge);
       } else if (item.isDigital) {
         const dBadge = document.createElement("span");
         dBadge.className = "badge badge-match";
-        dBadge.textContent = "Instant Digital STL · Use XMAS20";
+        dBadge.textContent = `Instant Digital STL · Use ${seasonalPromo.code}`;
         badges.append(dBadge);
       } else if (item.stripeUrl) {
         const sBadge = document.createElement("span");
         sBadge.className = "badge badge-match";
-        sBadge.textContent = "Stripe Checkout · Use XMAS20";
+        sBadge.textContent = `Stripe Checkout · Use ${seasonalPromo.code}`;
         badges.append(sBadge);
       }
 
@@ -879,11 +937,12 @@ export async function initStorefront(rootPrefix = "") {
     });
   });
 
+  syncSeasonalBanner();
   const copyXmasBtn = document.getElementById("copy-xmas-code-btn");
   if (copyXmasBtn) {
-    const defaultLabel = copyXmasBtn.textContent;
     copyXmasBtn.addEventListener("click", async () => {
-      const code = copyXmasBtn.getAttribute("data-promo") || "XMAS20";
+      const code = copyXmasBtn.getAttribute("data-promo") || getSeasonalPromo().code;
+      const defaultLabel = getSeasonalPromo().buttonLabel;
       try {
         await navigator.clipboard?.writeText(code);
         copyXmasBtn.textContent = `Copied ${code} — Paste at Checkout!`;

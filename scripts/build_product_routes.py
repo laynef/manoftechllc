@@ -114,6 +114,44 @@ def _build_product_detail_html(item: dict, link_record: dict, page_shell: Callab
     price_disp = item.get("priceLabel") or ("Free" if price_usd <= 0 else f"${price_usd:,.2f} USD")
 
     # JSON-LD Product Schema
+    is_digital_item = bool(item.get("isDigital")) or item.get("division") == "books" or (price_usd > 0 and item.get("division") == "software")
+    offer_obj: dict[str, object] = {
+        "@type": "Offer",
+        "priceCurrency": "USD",
+        "price": f"{price_usd:.2f}",
+        "priceValidUntil": "2027-12-31",
+        "availability": "https://schema.org/InStock" if item.get("status") != "phase2_upcoming" else "https://schema.org/PreOrder",
+        "url": link_record["markets"][0]["targetUrl"] if link_record["markets"] else f"{DOMAIN}/p/{pid}/",
+        "hasMerchantReturnPolicy": (
+            {
+                "@type": "MerchantReturnPolicy",
+                "applicableCountry": "US",
+                "returnPolicyCategory": "https://schema.org/MerchantReturnNotPermitted",
+                "merchantReturnLink": f"{DOMAIN}/refunds/",
+            }
+            if is_digital_item
+            else {
+                "@type": "MerchantReturnPolicy",
+                "applicableCountry": "US",
+                "returnPolicyCategory": "https://schema.org/MerchantReturnFiniteReturnWindow",
+                "merchantReturnDays": 30,
+                "returnMethod": "https://schema.org/ReturnByMail",
+                "returnFees": "https://schema.org/ReturnShippingFees",
+                "merchantReturnLink": f"{DOMAIN}/refunds/",
+            }
+        ),
+    }
+    if item.get("division") == "prints" and not item.get("isDigital"):
+        offer_obj["shippingDetails"] = {
+            "@type": "OfferShippingDetails",
+            "shippingRate": {"@type": "MonetaryAmount", "value": "0.00", "currency": "USD"},
+            "shippingDestination": {"@type": "DefinedRegion", "addressCountry": "US"},
+            "deliveryTime": {
+                "@type": "ShippingDeliveryTime",
+                "handlingTime": {"@type": "QuantitativeValue", "minValue": 1, "maxValue": 3, "unitCode": "DAY"},
+                "transitTime": {"@type": "QuantitativeValue", "minValue": 2, "maxValue": 5, "unitCode": "DAY"},
+            },
+        }
     schema_obj = {
         "@context": "https://schema.org",
         "@type": "Product",
@@ -123,13 +161,7 @@ def _build_product_detail_html(item: dict, link_record: dict, page_shell: Callab
         "brand": {"@type": "Brand", "name": "Man Of Tech LLC"},
         "category": item.get("category", "Products"),
         "url": f"{DOMAIN}/p/{pid}/",
-        "offers": {
-            "@type": "Offer",
-            "priceCurrency": "USD",
-            "price": f"{price_usd:.2f}",
-            "availability": "https://schema.org/InStock" if item.get("status") != "phase2_upcoming" else "https://schema.org/PreOrder",
-            "url": link_record["markets"][0]["targetUrl"] if link_record["markets"] else f"{DOMAIN}/p/{pid}/",
-        },
+        "offers": offer_obj,
     }
     if item.get("sku"):
         schema_obj["sku"] = item["sku"]
@@ -340,13 +372,28 @@ def build_markets_page(prefix: str, counts: dict, page_shell: Callable[..., str]
     )
 
 
+def _clear_dir(path: Path) -> None:
+    if not path.exists():
+        return
+    shutil.rmtree(path, ignore_errors=True)
+    if path.exists():
+        for child in list(path.iterdir()):
+            if child.name == ".DS_Store":
+                continue
+            if child.is_dir():
+                shutil.rmtree(child, ignore_errors=True)
+            else:
+                try:
+                    child.unlink()
+                except OSError:
+                    pass
+
+
 def generate_all_routes(catalog: dict, page_shell: Callable[..., str]) -> None:
     p_root = ROOT / "p"
     go_root = ROOT / "go"
-    if p_root.exists():
-        shutil.rmtree(p_root)
-    if go_root.exists():
-        shutil.rmtree(go_root)
+    _clear_dir(p_root)
+    _clear_dir(go_root)
     p_root.mkdir(parents=True, exist_ok=True)
     go_root.mkdir(parents=True, exist_ok=True)
 
@@ -453,6 +500,14 @@ def generate_all_routes(catalog: dict, page_shell: Callable[..., str]) -> None:
     # Branded flagship campaign redirects
     promo_targets = [
         ("christmas", f"{DOMAIN}/?gift=holiday-gift#catalog", "Christmas 2026 Gift Event | Man Of Tech LLC"),
+        ("save15", f"{DOMAIN}/?gift=stripe-instant#catalog", "Save 15% Year-Round (Code SAVE15) | Man Of Tech LLC"),
+        ("newyear15", f"{DOMAIN}/?gift=stripe-instant#catalog", "New Year Sale (Code NEWYEAR15) | Man Of Tech LLC"),
+        ("stl-vault", "https://buy.stripe.com/4gM8wO121bfZ7YagGm9k43V", "Complete ForgeLayer All-8 Digital STL/3MF Master Vault"),
+        ("fidget-bundle", "https://buy.stripe.com/bJe3cu8ut1Fpbam9dU9k41D", "Viral Tactile & Pass-Through Fidget 6-Pack Gift Box"),
+        ("gridfinity-bundle", "https://buy.stripe.com/14A6oGbGF4RB6U675M9k41z", "Gridfinity Complete Workstation 4-Piece Bundle"),
+        ("skadis-bundle", "https://buy.stripe.com/bJeeVc9yxgAjbam0Ho9k41A", "IKEA Skadis Creator Pegboard Wall 4-Pack Bundle"),
+        ("planter-bundle", "https://buy.stripe.com/bJe5kC5ih0Bl5Q2cq69k41B", "Architectural Fluted & Self-Watering Planter Trio"),
+        ("barista-bundle", "https://buy.stripe.com/00w5kC7qpbfZ5Q2gGm9k41C", "Coffee Station & Pantry Organizer 3-Pack Bundle"),
         ("holiday-bundle", "https://buy.stripe.com/6oUaEWeSR83N2DQ75M9k40n", "Holiday Modern Shelf Pair (2-Pack Bundle)"),
         ("desk-bundle", "https://buy.stripe.com/14A7sK9yxfwfa6iahY9k40m", "Matte Black Desk Command Kit (3-Pack Bundle)"),
         ("gamer-bundle", "https://buy.stripe.com/dRm00i4ed0BlguG1Ls9k40o", "Gamer Command Pack (3-Pack Bundle)"),

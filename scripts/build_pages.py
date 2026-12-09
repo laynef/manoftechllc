@@ -199,14 +199,14 @@ def build_home(counts: dict) -> str:
       </div>
     </section>
 
-    <section class="holiday-bar" aria-label="Christmas 2026 Holiday Sale">
+    <section class="holiday-bar" id="seasonal-holiday-bar" aria-label="Seasonal Promotion">
       <div>
-        <strong>Christmas 2026 Sale · Use Code <code>XMAS20</code> for 20% OFF + Free US Shipping</strong>
-        <p>Order physical 3D-printed gifts &amp; Holiday Bundles by Dec 17 with Free Standard US Shipping or optional $9.95 Priority Christmas Rush (Apple Pay, Klarna, Afterpay, Affirm, Cash App &amp; Cards), or download STL Packs, Books &amp; AI tools 24/7 right through Christmas Day.</p>
+        <strong id="seasonal-bar-title">Christmas 2026 Sale · Use Code <code>XMAS20</code> for 20% OFF + Free US Shipping</strong>
+        <p id="seasonal-bar-copy">Order physical 3D-printed gifts &amp; Holiday Bundles by Dec 17 with Free Standard US Shipping or optional $9.95 Priority Christmas Rush (Apple Pay, Klarna, Afterpay, Affirm, Cash App &amp; Cards), or download STL Packs, Books &amp; AI tools 24/7 right through Christmas Day. Year-round 15% off with <code>SAVE15</code> or <code>NEWYEAR15</code>.</p>
       </div>
       <div class="holiday-actions">
         <button type="button" class="btn btn-primary" id="copy-xmas-code-btn" data-promo="XMAS20">Copy Code: XMAS20 (20% Off)</button>
-        <button type="button" class="btn btn-secondary" data-jump-gift="bundle">Shop Holiday Bundles</button>
+        <button type="button" class="btn btn-secondary" data-jump-gift="bundle">Shop Gift Bundles</button>
         <button type="button" class="btn btn-secondary" data-jump-gift="stripe-instant">1-Click Checkout</button>
       </div>
     </section>
@@ -225,8 +225,8 @@ def build_home(counts: dict) -> str:
 
       <div id="gift-filter-bar" class="gift-chips" role="group" aria-label="Holiday gift collections">
         <button type="button" class="gift-chip" data-gift="all" aria-pressed="true">All Items</button>
-        <button type="button" class="gift-chip" data-gift="bundle" aria-pressed="false">Holiday Gift Bundles (Up to 20% Off)</button>
-        <button type="button" class="gift-chip" data-gift="stripe-instant" aria-pressed="false">1-Click Stripe Checkout (75 Links)</button>
+        <button type="button" class="gift-chip" data-gift="bundle" aria-pressed="false">Gift Bundles (<span id="bundle-chip-count">14</span> Sets · Up to 20% Off)</button>
+        <button type="button" class="gift-chip" data-gift="stripe-instant" aria-pressed="false">1-Click Stripe Checkout (<span id="stripe-chip-count">223</span> Links)</button>
         <button type="button" class="gift-chip" data-gift="under-20" aria-pressed="false">Under $20 Stocking Stuffers</button>
         <button type="button" class="gift-chip" data-gift="holiday-gift" aria-pressed="false">Christmas &amp; Gift Picks</button>
         <button type="button" class="gift-chip" data-gift="instant-digital" aria-pressed="false">Instant Digital Delivery</button>
