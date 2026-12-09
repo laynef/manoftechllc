@@ -39,6 +39,19 @@ COMIC_SAMPLES = BOOKS_BASE / "ASV Bible Comic Book" / "images" / "01_Genesis_ASV
 STUDIO_DIR = Path.home() / "Documents" / "3-D Printed Items" / "3d_print_shop" / "marketing_assets" / "studio_renders"
 
 
+SCRIPT_MTIME = Path(__file__).stat().st_mtime
+
+
+def _is_hydrated(p: Path | None) -> bool:
+    if p is None:
+        return False
+    try:
+        st = p.lstat()
+        return p.exists() and (getattr(st, "st_flags", 0) & 0x40000000) == 0
+    except OSError:
+        return False
+
+
 def _load_font(size: int, mono: bool = False) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     candidates = (
         ["/System/Library/Fonts/SFNSMono.ttf", "/System/Library/Fonts/Menlo.ttc"]
@@ -56,8 +69,8 @@ def _load_font(size: int, mono: bool = False) -> ImageFont.FreeTypeFont | ImageF
 
 
 def save_webp(src: Path, out: Path, max_dim: tuple[int, int] = (960, 960), quality: int = 80) -> str | None:
-    if not src.exists():
-        return None
+    if not _is_hydrated(src):
+        return out.relative_to(ROOT).as_posix() if (out.exists() and out.stat().st_size > 1500) else None
     out.parent.mkdir(parents=True, exist_ok=True)
     if not out.exists() or src.stat().st_mtime > out.stat().st_mtime:
         with Image.open(src) as im:
@@ -147,6 +160,11 @@ def render_showcase_card(
     icon_path: Path | None = None,
 ) -> str:
     out.parent.mkdir(parents=True, exist_ok=True)
+    usable_icon = icon_path if _is_hydrated(icon_path) else None
+    if out.exists() and out.stat().st_size > 1500:
+        out_mtime = out.stat().st_mtime
+        if SCRIPT_MTIME <= out_mtime and (not usable_icon or usable_icon.stat().st_mtime <= out_mtime):
+            return out.relative_to(ROOT).as_posix()
     W, H = 960, 720
     img = Image.new("RGB", (W, H), (15, 23, 42))
     draw = ImageDraw.Draw(img)
@@ -168,16 +186,16 @@ def render_showcase_card(
     draw.rounded_rectangle((80, 84, 80 + bw, 126), radius=18, fill=accent)
     draw.text((97, 92), badge.upper(), font=f_badge, fill=(255, 255, 255))
 
-    if icon_path and icon_path.exists():
+    if usable_icon:
         try:
-            with Image.open(icon_path) as ic:
+            with Image.open(usable_icon) as ic:
                 ic_rgba = ic.convert("RGBA").resize((104, 104), Image.Resampling.LANCZOS)
                 img.paste(ic_rgba, (W - 188, 76), ic_rgba)
         except OSError:
             pass
 
     y = 152
-    title_max_w = W - 260 if icon_path and icon_path.exists() else W - 160
+    title_max_w = W - 260 if usable_icon else W - 160
     for line in _wrap_lines(draw, title, f_title, title_max_w)[:2]:
         draw.text((80, y), line, font=f_title, fill=(248, 250, 252))
         y += 54

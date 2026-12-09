@@ -3,8 +3,10 @@
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
+import os
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -14,10 +16,21 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
 CATALOG_REL = "data/catalog.json"
 LINKS_REL = "data/links.json"
+GIT_BIN = "/usr/bin/git" if Path("/usr/bin/git").exists() else "git"
+LOCK_FILE = Path("/tmp/manoftechllc-catalog-sync.lock")
+
+
+def _clean_env() -> dict[str, str]:
+    env = dict(os.environ)
+    env["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/opt/homebrew/bin"
+    if Path("/etc/ssl/cert.pem").exists():
+        env.setdefault("GIT_SSL_CAINFO", "/etc/ssl/cert.pem")
+    return env
 
 
 def run(cmd: list[str], check: bool = True) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(cmd, cwd=ROOT, text=True, capture_output=True, check=check)
+    norm_cmd = [GIT_BIN if cmd and cmd[0] == "git" else cmd[0], *cmd[1:]] if cmd else cmd
+    return subprocess.run(norm_cmd, cwd=ROOT, env=_clean_env(), text=True, capture_output=True, check=check)
 
 
 def _semantic_digest(raw_json_text: str) -> str:
@@ -37,7 +50,15 @@ def _head_text(rel_path: str) -> str | None:
 
 
 def main() -> int:
-    # Keep working tree clean with remote GitHub Actions commits first
+    LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
+    lock_fh = LOCK_FILE.open("w", encoding="utf-8")
+    try:
+        fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print("Sync already running in another process; skipping overlapping trigger.")
+        return 0
+
+    # Keep working tree clean with remote commits first
     pull = run(["git", "pull", "--rebase", "--autostash", "origin", "main"], check=False)
     if pull.returncode != 0:
         print(pull.stdout, pull.stderr, file=sys.stderr)
