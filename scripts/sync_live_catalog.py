@@ -208,7 +208,7 @@ def sync_npm_packages(software: list[dict]) -> None:
             slug = name.lstrip("@").replace("/", "-")
             links = [{"label": f"npm (v{version})", "url": npm_url, "type": "npm"}]
             repo_url = pkg.get("links", {}).get("repository")
-            if repo_url:
+            if repo_url and "yourusername" not in repo_url and str(repo_url).startswith(("http://", "https://")):
                 links.append({"label": "Source Repo", "url": repo_url, "type": "github"})
             software.append({
                 "id": f"npm-{slug}",

@@ -348,8 +348,9 @@ def render_collection_gallery(
                     bg.paste(copy_im, ((W - copy_im.width) // 2, 16))
                     dr = ImageDraw.Draw(bg)
                     dr.rectangle((0, H - 44, W, H), fill=(15, 23, 42))
-                    cname = (products_by_sku.get(csku, {}).get("name") or csku)[:54]
-                    dr.text((16, H - 30), f"Included in {collection_sku}: {cname} ({csku})", font=_load_font(14, mono=True), fill=(248, 250, 252))
+                    cname = (products_by_sku.get(csku, {}).get("name") or csku)[:38]
+                    role_lbl = "Pack" if is_digital else "Bundle"
+                    dr.text((16, H - 30), f"{role_lbl} {idx}/{len(valid_skus[:6])} ({collection_sku}): {csku} · {cname}", font=_load_font(13, mono=True), fill=(248, 250, 252))
                     bg.save(out_piece, "WEBP", quality=82, method=4)
         if out_piece.exists():
             results.append(out_piece.relative_to(ROOT).as_posix())

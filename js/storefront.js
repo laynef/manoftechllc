@@ -5,11 +5,15 @@ import {
   initResponsiveNavbar,
   localizeProductUrl,
   t,
-} from "./i18n.js";
-import { createSlideGallery, createVisualGrid, resolveGallery } from "./gallery.js";
+} from "./i18n.js?v=3";
+import { createSlideGallery, createVisualGrid, resolveGallery } from "./gallery.js?v=3";
 
 const PAGE_SIZE = 36;
-const LIVE_CACHE_KEY = "mot_live_feed_v2";
+const LIVE_CACHE_KEY = "mot_live_feed_v3";
+try {
+  localStorage.removeItem("mot_live_feed_v1");
+  localStorage.removeItem("mot_live_feed_v2");
+} catch { /* ignore */ }
 const LIVE_CACHE_TTL_MS = 60 * 1000;
 const LIVE_POLL_INTERVAL_MS = 60 * 1000;
 const LAUNCH_CUTOFF_ISO = "2026-12-08T00:00:00Z";
@@ -326,9 +330,10 @@ export async function initStorefront(rootPrefix = "") {
     };
 
     lastLiveFetchAt = Date.now();
+    const bust = Math.floor(lastLiveFetchAt / 60000);
     const [rawCatalogRes, localFreshRes, pypiRes, itunesRes, npmRes] = await Promise.all([
-      safeJson(RAW_CATALOG_URL),
-      safeJson(`${rootPrefix}data/catalog.json`),
+      safeJson(`${RAW_CATALOG_URL}?t=${bust}`),
+      safeJson(`${rootPrefix}data/catalog.json?t=${bust}`),
       safeJson("https://pypi.org/pypi/local-keep-ai-cli/json"),
       safeJson("https://itunes.apple.com/lookup?id=6766969757"),
       safeJson("https://registry.npmjs.org/-/v1/search?text=maintainer:lfaler&size=50"),
@@ -384,7 +389,8 @@ export async function initStorefront(rootPrefix = "") {
   };
 
   const loadCatalog = async () => {
-    const res = await fetch(`${rootPrefix}data/catalog.json`, { cache: "no-cache" });
+    const bust = Math.floor(Date.now() / 60000);
+    const res = await fetch(`${rootPrefix}data/catalog.json?t=${bust}`, { cache: "no-store" });
     if (!res.ok) throw new Error("Failed to load product catalog");
     state.catalog = await res.json();
 

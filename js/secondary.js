@@ -1,4 +1,4 @@
-import { getCountryName, initLocaleControls, initResponsiveNavbar } from "./i18n.js";
+import { getCountryName, initLocaleControls, initResponsiveNavbar } from "./i18n.js?v=3";
 
 export function initSecondaryPage() {
   initResponsiveNavbar();

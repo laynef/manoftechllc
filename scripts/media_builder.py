@@ -252,15 +252,15 @@ def build_package_gallery(pkg_id: str, title: str, subtitle: str, url: str, inst
     )
     s3 = render_showcase_card(
         ASSETS_SOFTWARE / f"{slug}-3.webp",
-        badge="Man Of Tech Ecosystem",
-        title="Verified Global Software",
-        subtitle="Built & maintained by Layne Faler · Los Angeles, CA",
+        badge=f"Verified Package · {pkg_id[:20]}",
+        title=f"{title} · Developer Ecosystem",
+        subtitle="Built & maintained by Layne Faler (Man Of Tech LLC · Los Angeles, CA)",
         bullets=[
-            "Direct download & source repository",
-            "Commercial & developer ready",
-            "Support: laynefaler@gmail.com",
+            f"Direct Link: {url.replace('https://', '')}",
+            "Commercial, CI/CD & CLI pipeline ready",
+            "Support: laynefaler@gmail.com · Free forever MIT",
         ],
-        code_snippet=f"manoftechllc.com/#software",
+        code_snippet=url,
         accent=(109, 40, 217),
     )
     return [s1, s2, s3]

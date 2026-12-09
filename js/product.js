@@ -3,8 +3,8 @@ import {
   initLocaleControls,
   initResponsiveNavbar,
   localizeProductUrl,
-} from "./i18n.js";
-import { createSlideGallery, createVisualGrid } from "./gallery.js";
+} from "./i18n.js?v=3";
+import { createSlideGallery, createVisualGrid } from "./gallery.js?v=3";
 
 export function initProductPage(productId, rootPrefix = "../../") {
   initResponsiveNavbar();
@@ -105,9 +105,10 @@ export function initProductPage(productId, rootPrefix = "../../") {
         return null;
       }
     };
+    const bust = Math.floor(lastLiveCheck / 60000);
     const [rawCat, localCat] = await Promise.all([
-      fetchJson(RAW_CATALOG_URL),
-      fetchJson(`${rootPrefix}data/catalog.json`),
+      fetchJson(`${RAW_CATALOG_URL}?t=${bust}`),
+      fetchJson(`${rootPrefix}data/catalog.json?t=${bust}`),
     ]);
     const cat = [rawCat, localCat]
       .filter((c) => c && Array.isArray(c.prints))

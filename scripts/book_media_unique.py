@@ -358,7 +358,7 @@ def _build_kdp_book_gallery(item: dict, pub_key: str) -> list[str]:
                         [ASSETS_BOOKS / f"{bid}-02-back.webp"],
                         dpi=120,
                         max_w=860,
-                        left_crop_frac=0.45,
+                        left_crop_frac=0.42 if bid.startswith("d2d-") else 0.45,
                     )
                     out.extend(wraps)
                     break
@@ -374,11 +374,11 @@ def _build_kdp_book_gallery(item: dict, pub_key: str) -> list[str]:
                     if pdfs:
                         tmp_pdf = Path(td) / "int.pdf"
                         tmp_pdf.write_bytes(zf.read(pdfs[0]))
-                        pages = [2, 5, 9, 14] if bid.startswith("kdp-") else [1, 3, 6, 11]
+                        pages = [2, 5, 9, 14] if bid.startswith("kdp-") else ([4, 7, 10, 15] if bid.startswith("d2d-") else [1, 3, 6, 11])
                         out_paths = [ASSETS_BOOKS / f"{bid}-0{i+3}-p{p}.webp" for i, p in enumerate(pages)]
                         out.extend(_render_pdf_pages(tmp_pdf, pages, out_paths))
         else:
-            pages = [2, 5, 9, 14] if bid.startswith("kdp-") else [1, 3, 6, 11]
+            pages = [2, 5, 9, 14] if bid.startswith("kdp-") else ([4, 7, 10, 15] if bid.startswith("d2d-") else [1, 3, 6, 11])
             out_paths = [ASSETS_BOOKS / f"{bid}-0{i+3}-p{p}.webp" for i, p in enumerate(pages)]
             out.extend(_render_pdf_pages(interior_pdf, pages, out_paths))
 
@@ -492,7 +492,7 @@ def _build_music_album_gallery(item: dict) -> list[str]:
 
     # Slide 5 (+ TOC page for Arabic): Sample sheet music page from that album's songbook PDF
     if sb_pdf.exists():
-        pages_to_render = [2, score_pages[0]] if lang == "arb" else [score_pages[0]]
+        pages_to_render = ([43 if vol == "VOL2_PSALMS" else 2, score_pages[0]]) if lang == "arb" else [score_pages[0]]
         dst_paths = (
             [ASSETS_BOOKS / f"{bid}-05-toc.webp", ASSETS_BOOKS / f"{bid}-06-notation.webp"]
             if lang == "arb"
@@ -622,7 +622,7 @@ def _build_special_book_gallery(item: dict) -> list[str]:
                 ]):
                     pdf = _pdf_from_zip(zp, inner, tdir)
                     if pdf:
-                        out.extend(_render_pdf_pages(pdf, [3], [ASSETS_BOOKS / f"{bid}-0{idx+3}-sample.webp"]))
+                        out.extend(_render_pdf_pages(pdf, [12], [ASSETS_BOOKS / f"{bid}-0{idx+3}-sample.webp"]))
 
     elif bid == "payhip-zpmh7":
         for i, src in enumerate([
@@ -640,7 +640,7 @@ def _build_special_book_gallery(item: dict) -> list[str]:
                 for idx, inner in enumerate(pdfs):
                     pdf = _pdf_from_zip(zp, inner, tdir)
                     if pdf:
-                        out.extend(_render_pdf_pages(pdf, [3], [ASSETS_BOOKS / f"{bid}-0{idx+3}-sample.webp"]))
+                        out.extend(_render_pdf_pages(pdf, [7], [ASSETS_BOOKS / f"{bid}-0{idx+3}-sample.webp"]))
 
     elif bid == "payhip-twmu7":
         for i, src in enumerate([
@@ -659,7 +659,7 @@ def _build_special_book_gallery(item: dict) -> list[str]:
                 for idx, inner in enumerate(pdfs):
                     pdf = _pdf_from_zip(zp, inner, tdir)
                     if pdf:
-                        out.extend(_render_pdf_pages(pdf, [4], [ASSETS_BOOKS / f"{bid}-0{idx+4}-sample.webp"]))
+                        out.extend(_render_pdf_pages(pdf, [8], [ASSETS_BOOKS / f"{bid}-0{idx+4}-sample.webp"]))
 
     elif bid == "payhip-uaqcx":
         cov_dir = BUNDLES_DIR / "Bible_Momentum_BSB_Only_Covers_v1"
@@ -723,7 +723,7 @@ def _build_special_book_gallery(item: dict) -> list[str]:
                 ]):
                     pdf = _pdf_from_zip(zp, inner, tdir)
                     if pdf:
-                        out.extend(_render_pdf_pages(pdf, [3], [ASSETS_BOOKS / f"{bid}-0{idx+5}-sample.webp"]))
+                        out.extend(_render_pdf_pages(pdf, [8], [ASSETS_BOOKS / f"{bid}-0{idx+5}-sample.webp"]))
 
     elif bid == "payhip-wizte":
         for i, src in enumerate([
@@ -810,11 +810,11 @@ def _build_special_book_gallery(item: dict) -> list[str]:
             elif bid == "payhip-un8mc":
                 pages_rendered: list[str] = []
                 if fluent:
-                    pages_rendered.extend(_render_pdf_pages(fluent, [3], [ASSETS_BOOKS / f"{bid}-02-fluent.webp"]))
+                    pages_rendered.extend(_render_pdf_pages(fluent, [5], [ASSETS_BOOKS / f"{bid}-02-fluent.webp"]))
                 if literal:
-                    pages_rendered.extend(_render_pdf_pages(literal, [3], [ASSETS_BOOKS / f"{bid}-03-literal.webp"]))
+                    pages_rendered.extend(_render_pdf_pages(literal, [5], [ASSETS_BOOKS / f"{bid}-03-literal.webp"]))
                 if dual:
-                    pages_rendered.extend(_render_pdf_pages(dual, [3, 6], [ASSETS_BOOKS / f"{bid}-04-parallel1.webp", ASSETS_BOOKS / f"{bid}-05-parallel2.webp"]))
+                    pages_rendered.extend(_render_pdf_pages(dual, [9, 14], [ASSETS_BOOKS / f"{bid}-04-parallel1.webp", ASSETS_BOOKS / f"{bid}-05-parallel2.webp"]))
                 inset = Image.open(ASSETS_BOOKS / f"{bid}-04-parallel1.webp") if (ASSETS_BOOKS / f"{bid}-04-parallel1.webp").exists() else None
                 s1 = _render_edition_card(
                     ASSETS_BOOKS / f"{bid}-01-cover.webp",

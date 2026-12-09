@@ -4,10 +4,12 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG_PATH = ROOT / "data" / "catalog.json"
+ASSET_VERSION = "20261209"
 
 
 def page_shell(
@@ -24,11 +26,15 @@ def page_shell(
     def nav_attr(key: str) -> str:
         return ' aria-current="page"' if active_nav == key else ""
 
+    v = ASSET_VERSION
+    versioned_script = re.sub(r"\.js(['\"])", rf".js?v={v}\1", script_entry)
+
     return f"""<!DOCTYPE html>
 <html lang="en" dir="ltr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
   <meta name="theme-color" content="#1d4ed8">
   <title>{title}</title>
   <meta name="description" content="{description}">
@@ -41,8 +47,8 @@ def page_shell(
   <meta property="og:description" content="{description}">
   <meta property="og:url" content="https://manoftechllc.com{canonical}">
   {extra_head}
-  <link rel="stylesheet" href="{prefix}css/styles.css">
-  {f'<link rel="preload" as="fetch" href="{prefix}data/catalog.json" crossorigin>' if canonical == "/" else ""}
+  <link rel="stylesheet" href="{prefix}css/styles.css?v={v}">
+  {f'<link rel="preload" as="fetch" href="{prefix}data/catalog.json?v={v}" crossorigin>' if canonical == "/" else ""}
 </head>
 <body>
   <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
@@ -145,7 +151,7 @@ def page_shell(
   </footer>
 
   <script type="module">
-    {script_entry}
+    {versioned_script}
   </script>
 </body>
 </html>
@@ -697,7 +703,9 @@ def write_pair(slug: str, builder) -> None:
 
 
 def main() -> None:
+    global ASSET_VERSION
     catalog = json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
+    ASSET_VERSION = re.sub(r"\D", "", str(catalog.get("updatedAt") or ""))[:14] or "20261209"
     (ROOT / "index.html").write_text(build_home(catalog["counts"]), encoding="utf-8")
     write_pair("support", build_support)
     write_pair("privacy", build_privacy)

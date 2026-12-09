@@ -1,4 +1,4 @@
-import { initLocaleControls, initResponsiveNavbar } from "./i18n.js";
+import { initLocaleControls, initResponsiveNavbar } from "./i18n.js?v=3";
 
 export async function initMarketsDirectory(rootPrefix = "") {
   initResponsiveNavbar();
@@ -128,9 +128,10 @@ export async function initMarketsDirectory(rootPrefix = "") {
       }
     };
     const opts = isBackground ? { cache: "no-store", priority: "low" } : { cache: "no-cache" };
+    const bust = Math.floor(lastFetchAt / 60000);
     const [localJson, rawJson] = await Promise.all([
-      tryJson(`${rootPrefix}data/links.json`, opts),
-      tryJson(RAW_LINKS_URL, { cache: "no-store", priority: "low" }),
+      tryJson(`${rootPrefix}data/links.json?t=${bust}`, opts),
+      tryJson(`${RAW_LINKS_URL}?t=${bust}`, { cache: "no-store", priority: "low" }),
     ]);
     const pick = [rawJson, localJson]
       .filter((x) => x && Array.isArray(x.products))
