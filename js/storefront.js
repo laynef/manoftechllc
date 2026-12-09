@@ -456,6 +456,10 @@ export async function initStorefront(rootPrefix = "") {
         ["pt-BR", "Português (Brasil)"],
         ["de", "Deutsch"],
         ["fr", "Français"],
+        ["it", "Italiano"],
+        ["ar", "العربية (Arabic)"],
+        ["tl", "Tagalog"],
+        ["sw", "Kiswahili"],
       ]);
       for (const [val, label] of langs) {
         const opt = document.createElement("option");

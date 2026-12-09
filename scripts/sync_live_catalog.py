@@ -95,6 +95,15 @@ def url_is_live(url: str) -> bool:
 
 def github_headers() -> dict[str, str]:
     token = os.environ.get("GITHUB_TOKEN", "").strip()
+    if not token:
+        try:
+            import subprocess  # noqa: PLC0415
+            gh_bin = "/usr/local/bin/gh" if Path("/usr/local/bin/gh").exists() else "gh"
+            proc = subprocess.run([gh_bin, "auth", "token"], capture_output=True, text=True, timeout=4, check=False)
+            if proc.returncode == 0 and proc.stdout.strip():
+                token = proc.stdout.strip()
+        except Exception:
+            pass
     if token:
         return {"Authorization": f"Bearer {token}"}
     return {}

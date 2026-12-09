@@ -315,19 +315,24 @@ def _build_kdp_book_gallery(item: dict, pub_key: str) -> list[str]:
         cover_candidates = [
             es_front,
             kdp_dir / "cover_ebook_colorful_v3.jpg",
+            kdp_dir / "cover_ebook_colorful_v2.jpg",
             kdp_dir / "cover_print_front_colorful_v3.jpg",
+            kdp_dir / "cover_print_front_colorful_v2.jpg",
             kdp_dir / "cover_ebook.jpg",
         ]
         # Differentiate D2D BSB vs KDP BSB vs Payhip US explicitly via variant ordering
         if bid.startswith("kdp-"):
             cover_candidates = [
                 kdp_dir / "cover_print_front_colorful_v3.jpg",
+                kdp_dir / "cover_print_front_colorful_v2.jpg",
                 kdp_dir / "cover_ebook.jpg",
                 kdp_dir / "cover_ebook_colorful_v3.jpg",
+                kdp_dir / "cover_ebook_colorful_v2.jpg",
             ]
         elif bid.startswith("d2d-"):
             cover_candidates = [
                 kdp_dir / "cover_ebook_colorful_v3.jpg",
+                kdp_dir / "cover_ebook_colorful_v2.jpg",
                 kdp_dir / "cover_ebook.jpg",
             ]
 
@@ -347,6 +352,7 @@ def _build_kdp_book_gallery(item: dict, pub_key: str) -> list[str]:
         else:
             wrap_cands = [
                 kdp_dir / "cover_paperback_colorful_v3.pdf",
+                kdp_dir / "cover_paperback_colorful_v2.pdf",
                 kdp_dir / "cover_paperback.pdf",
                 kdp_dir / "cover_paperback_full_wrap.pdf",
             ]
@@ -397,9 +403,9 @@ def _build_music_album_gallery(item: dict) -> list[str]:
         "payhip-x9c5g": ("arb", "VOL2_PSALMS", "Sacred_Music_arb_VOL2_PSALMS.zip", [45, 48]),
         "payhip-j0tdj": ("arb", "1567", "Sacred_Music_arb_1567_WHOLE_BOOK_OF_PSALMS.zip", [3]),
         "gumroad-hywpif": ("en-US", "1567", "Sacred_Music_en-US_1567_WHOLE_BOOK_OF_PSALMS.zip", [3]),
-        "gumroad-izdpkk": ("en-US", "VOL3_WORSHIP", "Sacred_Music_en-US_VOL3_WORSHIP.zip", [10]),
-        "gumroad-ggkxw": ("en-US", "VOL4_SPIRITUALS_AND_CAROLS", "Sacred_Music_en-US_VOL4_SPIRITUALS_AND_CAROLS.zip", [15]),
-        "gumroad-gissbg": ("en-US", "VOL5_PSALMS_II", "Sacred_Music_en-US_VOL5_PSALMS_II.zip", [55]),
+        "payhip-rpn03": ("en-US", "VOL3_WORSHIP", "Sacred_Music_en-US_VOL3_WORSHIP.zip", [10]),
+        "payhip-gvsas": ("en-US", "VOL4_SPIRITUALS_AND_CAROLS", "Sacred_Music_en-US_VOL4_SPIRITUALS_AND_CAROLS.zip", [15]),
+        "payhip-e4ux7": ("en-US", "VOL5_PSALMS_II", "Sacred_Music_en-US_VOL5_PSALMS_II.zip", [55]),
         "gumroad-fsvjca": ("en-US", "VOL6_PSALMS_III", "Sacred_Music_en-US_VOL6_PSALMS_III.zip", [65]),
     }
     lang, vol, zip_name, score_pages = music_map[bid]
@@ -743,7 +749,7 @@ def _build_special_book_gallery(item: dict) -> list[str]:
                 for idx, inner in enumerate(pdfs[:2]):
                     pdf = _pdf_from_zip(zp, inner, tdir)
                     if pdf:
-                        out.extend(_render_pdf_pages(pdf, [3], [ASSETS_BOOKS / f"{bid}-0{idx+5}-sample.webp"]))
+                        out.extend(_render_pdf_pages(pdf, [9], [ASSETS_BOOKS / f"{bid}-0{idx+5}-sample.webp"]))
 
     elif bid in ("kdp-b0htknn4bf", "payhip-8ucof", "payhip-un8mc"):
         zp = BUNDLES_DIR / "EN_US_New_Testament_3Edition_Bundle.zip"
@@ -1051,12 +1057,88 @@ def _build_special_book_gallery(item: dict) -> list[str]:
             s = _save_webp_path(cov, ASSETS_BOOKS / f"{bid}-01-cover.webp")
             if s:
                 out.append(s)
-        l2 = COLORING_BUILD_DIR / "02_Bible_Coloring_Book_Level_2_Ages_5-7_Early_Reader_WEB.pdf"
-        l4 = COLORING_BUILD_DIR / "04_Bible_Coloring_Book_Level_4_Ages_9-12_Youth_Study_WEB.pdf"
-        l5 = COLORING_BUILD_DIR / "05_Bible_Coloring_Book_Level_5_Teens_Adults_Detailed_WEB.pdf"
+        l2 = COLORING_BUILD_DIR / "02_Bible_Coloring_Book_Level_2_Ages_5-7_Early_Explorers_WEB.pdf"
+        l4 = COLORING_BUILD_DIR / "04_Bible_Coloring_Book_Level_4_Ages_9-11_Kingdom_Adventurers_WEB.pdf"
+        l5 = COLORING_BUILD_DIR / "05_Bible_Coloring_Book_Level_5_Ages_11+_Elaborate_Treasury_WEB.pdf"
         for tag, pdf_p, pg in [("lvl2", l2, 3), ("lvl4", l4, 4), ("lvl5", l5, 4)]:
             if pdf_p.exists():
                 out.extend(_render_pdf_pages(pdf_p, [pg], [ASSETS_BOOKS / f"{bid}-02-{tag}.webp"]))
+
+    elif bid == "payhip-bgsih":
+        zp = BUNDLES_DIR / "Sacred_Sheet_Music_and_Songbooks_Vault_Pack.zip"
+        rendered: list[str] = []
+        if zp.exists():
+            with tempfile.TemporaryDirectory() as td:
+                tdir = Path(td)
+                picks = [
+                    ("music_01_classic_hymns_en-US/interior.pdf", 8, "en-us"),
+                    ("music_01_classic_hymns_es-419/interior.pdf", 8, "es-419"),
+                    ("music_01_classic_hymns_arb/interior.pdf", 8, "arb"),
+                    ("music_01_classic_hymns_cmn-Hans/interior.pdf", 8, "zh"),
+                    ("music_01_classic_hymns_fr-FR/interior.pdf", 8, "fr"),
+                ]
+                for idx, (inner, pg, tag) in enumerate(picks, start=2):
+                    pdf = _pdf_from_zip(zp, inner, tdir)
+                    if pdf:
+                        rendered.extend(_render_pdf_pages(pdf, [pg], [ASSETS_BOOKS / f"{bid}-0{idx}-{tag}.webp"]))
+        inset = Image.open(ASSETS_BOOKS / f"{bid}-02-en-us.webp") if (ASSETS_BOOKS / f"{bid}-02-en-us.webp").exists() else None
+        s1 = _render_edition_card(
+            ASSETS_BOOKS / f"{bid}-01-cover.webp",
+            eyebrow="Sacred Sheet Music Vault · 56 Global PDF Songbooks",
+            title=item["title"],
+            subtitle="All 56 Multilingual Hymn, Psalm & Worship Songbook PDFs + Print License",
+            lines=[
+                "• 56 Complete Printable PDF Songbooks Across 25+ Global Languages",
+                "• Guitar, Piano, Choir & Family Worship Arrangements Included",
+                "• English, Spanish, Arabic, Mandarin, French, German, Hindi & More",
+                "• Personal & Household Print License Included ($19.99 USD)",
+            ],
+            footer=f"manoftechllc.com/p/{bid}/ · Complete Sheet Music Vault",
+            bg_color=(17, 24, 39),
+            accent_color=(217, 119, 6),
+            inset_img=inset,
+        )
+        if s1:
+            out.append(s1)
+        out.extend(rendered)
+
+    elif bid == "payhip-vxsap":
+        zp = BUNDLES_DIR / "Printable_Bible_Puzzles_Journals_and_Workbooks_Vault.zip"
+        rendered: list[str] = []
+        if zp.exists():
+            with tempfile.TemporaryDirectory() as td:
+                tdir = Path(td)
+                picks = [
+                    ("top_01_large_print_psalms_word_search_en-US/interior.pdf", 9, "wordsearch"),
+                    ("top_02_proverbs_cryptograms_en-US/interior.pdf", 9, "cryptogram"),
+                    ("top_03_bible_crossword_omnibus_en-US/interior.pdf", 9, "crossword"),
+                    ("top_04_soap_bible_study_workbook_en-US/interior.pdf", 9, "soap"),
+                    ("top_05_52_week_sermon_journal_en-US/interior.pdf", 9, "sermon"),
+                ]
+                for idx, (inner, pg, tag) in enumerate(picks, start=2):
+                    pdf = _pdf_from_zip(zp, inner, tdir)
+                    if pdf:
+                        rendered.extend(_render_pdf_pages(pdf, [pg], [ASSETS_BOOKS / f"{bid}-0{idx}-{tag}.webp"]))
+        inset = Image.open(ASSETS_BOOKS / f"{bid}-02-wordsearch.webp") if (ASSETS_BOOKS / f"{bid}-02-wordsearch.webp").exists() else None
+        s1 = _render_edition_card(
+            ASSETS_BOOKS / f"{bid}-01-cover.webp",
+            eyebrow="23-File Printable Workbook & Puzzle Vault · EN & ES",
+            title=item["title"],
+            subtitle="Large-Print Word Searches, Crosswords, Cryptograms, S.O.A.P. & Journals",
+            lines=[
+                "• Large-Print Psalms Word Searches & Proverbs Cryptograms (EN & ES)",
+                "• Bible Crossword Omnibus & 30-Day Quick-Wins Study Workbooks",
+                "• 52-Week Sermon Journal, Courtroom Petition & Stewardship Ledgers",
+                "• Personal & Household Print License Included ($19.99 USD)",
+            ],
+            footer=f"manoftechllc.com/p/{bid}/ · 23-Book Printable Vault",
+            bg_color=(20, 34, 42),
+            accent_color=(16, 185, 129),
+            inset_img=inset,
+        )
+        if s1:
+            out.append(s1)
+        out.extend(rendered)
 
     elif bid == "gumroad-njrvkc":
         cov = WD_OUTPUT / "5_level_bible_coloring_pack_church_cover_v3.jpg"
@@ -1149,6 +1231,9 @@ def _map_item_to_kdp_key(item: dict, pub_url_to_key: dict[str, str]) -> str | No
         "d2d-apne9x": "deliv_07_psalms_of_deliverance_protection_en-BSB",
         "d2d-5o2yma": "deliv_01_21_day_breakthrough_en-BSB",
         "d2d-jkrywx": "deliv_06_complete_scripture_deliverance_en-BSB",
+        "d2d-dk5qld": "devo_01_31_days_unshakeable_peace_en-BSB",
+        "d2d-7kmpxg": "deliv_02_spiritual_warfare_pocket_en-BSB",
+        "d2d-zpdjjn": "pray_07_prayers_of_jesus_and_apostles_en-BSB",
         "kdp-b0htkbz33h": "deliv_06_complete_scripture_deliverance_en-BSB",
     }
     return d2d_map.get(bid)
@@ -1168,8 +1253,8 @@ def build_all_book_galleries(books: list[dict]) -> dict[str, list[str]]:
     music_ids = {
         "payhip-1sitp", "payhip-4tcxv", "payhip-yafvr", "payhip-3u1np",
         "payhip-y4jnl", "payhip-x9c5g", "payhip-j0tdj",
-        "gumroad-hywpif", "gumroad-izdpkk", "gumroad-ggkxw",
-        "gumroad-gissbg", "gumroad-fsvjca",
+        "gumroad-hywpif", "payhip-rpn03", "payhip-gvsas",
+        "payhip-e4ux7", "gumroad-fsvjca",
     }
 
     def _build_one(item: dict) -> tuple[str, list[str]]:
@@ -1180,7 +1265,7 @@ def build_all_book_galleries(books: list[dict]) -> dict[str, list[str]]:
             "payhip-qicz7", "payhip-9h3ch", "payhip-kbrg6", "payhip-bwprs", "payhip-zpmh7",
             "payhip-twmu7", "payhip-uaqcx", "payhip-1bx0v", "payhip-wizte", "kdp-b0htknn4bf",
             "payhip-8ucof", "payhip-un8mc", "payhip-5lysd", "payhip-fdvkw", "payhip-axhcg",
-            "payhip-p4t20", "payhip-bspnj",
+            "payhip-p4t20", "payhip-bspnj", "payhip-bgsih", "payhip-vxsap",
             "gumroad-hkqah", "gumroad-jbebb", "gumroad-njrvkc", "gumroad-xrrylu", "gumroad-gbopo",
         }:
             gal = _build_special_book_gallery(item)

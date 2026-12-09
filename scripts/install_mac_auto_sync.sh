@@ -43,6 +43,7 @@ cat > "$PLIST" <<EOF
     <string>${HOME}/Desktop/A Follower of Christ/Publishing_Pipelines/wide_digital/output</string>
     <string>${HOME}/Desktop/A Follower of Christ/Publishing_Pipelines/wide_digital/output/payhip_live_ledger.json</string>
     <string>${HOME}/Desktop/A Follower of Christ/Publishing_Pipelines/wide_digital/output/payhip_published_ledger.json</string>
+    <string>${HOME}/Desktop/A Follower of Christ/Publishing_Pipelines/wide_digital/output/d2d_published_ledger.json</string>
     <string>${HOME}/Desktop/A Follower of Christ/Publishing_Pipelines/wide_digital/output/gumroad_live_ledger.json</string>
     <string>${HOME}/Desktop/A Follower of Christ/Publishing_Pipelines/wide_digital/output/direct_storefront_packets.json</string>
     <string>${HOME}/Documents/3-D Printed Items/3d_print_shop/catalog/products.json</string>

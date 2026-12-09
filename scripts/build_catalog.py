@@ -25,6 +25,8 @@ PIPELINE_DIR = Path.home() / "Desktop" / "A Follower of Christ" / "Publishing_Pi
 CHANNEL_CSV = PIPELINE_DIR / "automation_state" / "product_channel_catalog.csv"
 WD_OUTPUT = PIPELINE_DIR / "wide_digital" / "output"
 PAYHIP_LIVE_LEDGER = WD_OUTPUT / "payhip_live_ledger.json"
+PAYHIP_PUBLISHED_LEDGER = WD_OUTPUT / "payhip_published_ledger.json"
+D2D_PUBLISHED_LEDGER = WD_OUTPUT / "d2d_published_ledger.json"
 GUMROAD_LIVE_LEDGER = WD_OUTPUT / "gumroad_live_ledger.json"
 DIRECT_PACKETS_JSON = WD_OUTPUT / "direct_storefront_packets.json"
 PRIORITY_RUSH_STRIPE_URL = "https://buy.stripe.com/4gM5kC9yx4RB6U60Ho9k41y"
@@ -74,6 +76,10 @@ def normalize_lang_code(raw: str, title: str = "") -> str:
         return "es"
     if "it-it" in low or "italian" in low:
         return "it"
+    if "tagalog" in low or "_tgl" in low or "filipino" in low:
+        return "tl"
+    if "swahili" in low or "_swh" in low or "kiswahili" in low:
+        return "sw"
     if "arabic" in low or "arb" in low:
         return "ar"
     if "commonwealth" in low:
@@ -276,6 +282,85 @@ def build_books_catalog() -> list[dict]:
             elif pitch and len(pitch) > len(by_url[url].get("description", "")):
                 by_url[url]["description"] = pitch
 
+    # Merge published_active single-book/album releases from payhip_published_ledger.json
+    if PAYHIP_PUBLISHED_LEDGER.exists():
+        ppub = json.loads(PAYHIP_PUBLISHED_LEDGER.read_text(encoding="utf-8"))
+        lang_labels_by_suffix = {
+            "_en-US": "English (US)",
+            "_en-BSB": "English (BSB)",
+            "_es-419": "Spanish (Latin America)",
+            "_pt-BR": "Portuguese (Brazil)",
+            "_fr-FR": "French",
+            "_de-DE": "German",
+            "_it-IT": "Italian",
+            "_tgl": "Tagalog",
+            "_swh": "Swahili",
+        }
+        for key, rec in ppub.items():
+            if not isinstance(rec, dict) or key.startswith("payhip|"):
+                continue
+            url = str(rec.get("url") or "").strip()
+            if not url.startswith("https://payhip.com/b/") or rec.get("status") not in ("published_active", "live", "live_added"):
+                continue
+            slug = url.rsplit("/", 1)[-1].casefold()
+            if slug in HIDDEN_OR_DELETED_PAYHIP_SLUGS or url in by_url:
+                continue
+            title = str(rec.get("title") or key).strip()
+            price_val = rec.get("price_usd", 4.99)
+            try:
+                price = float(price_val) if str(price_val).strip() else 4.99
+            except ValueError:
+                price = 4.99
+            lang_raw = next((lbl for suf, lbl in lang_labels_by_suffix.items() if key.endswith(suf)), "English (US)")
+            fmt = "Digital Sheet Music & Audio Guide (PDF/EPUB)" if key.startswith("music_") else "Instant Digital Download (EPUB / PDF)"
+            by_url[url] = {
+                "id": f"payhip-{slug}",
+                "division": "books",
+                "platform": "Payhip",
+                "title": title,
+                "category": classify_book_category(title),
+                "language": normalize_lang_code(key, title),
+                "languageLabel": lang_raw,
+                "priceUsd": price,
+                "format": fmt,
+                "description": f"{title} — {fmt} ({lang_raw}).",
+                "url": url,
+                "status": "live",
+                "regions": "global",
+            }
+
+    # Merge wide Books2Read UBL releases from d2d_published_ledger.json
+    if D2D_PUBLISHED_LEDGER.exists():
+        dpub = json.loads(D2D_PUBLISHED_LEDGER.read_text(encoding="utf-8"))
+        for key, rec in dpub.items():
+            if not isinstance(rec, dict):
+                continue
+            ubl = str(rec.get("ubl") or "").strip()
+            if not ubl.startswith("https://books2read.com/") or ubl in by_url:
+                continue
+            slug = ubl.rsplit("/", 1)[-1].lower()
+            title = str(rec.get("title") or key).strip()
+            price_val = rec.get("price_usd", 4.99)
+            try:
+                price = float(price_val) if str(price_val).strip() else 4.99
+            except ValueError:
+                price = 4.99
+            by_url[ubl] = {
+                "id": f"d2d-{slug}",
+                "division": "books",
+                "platform": "Global Retailers (Apple Books, Kobo, B&N)",
+                "title": title,
+                "category": classify_book_category(title),
+                "language": normalize_lang_code(key, title),
+                "languageLabel": "English (BSB)",
+                "priceUsd": price,
+                "format": "Wide EPUB via Books2Read (150+ countries)",
+                "description": f"{title} — Wide distribution via Books2Read ({rec.get('channels') or 'Apple Books, Kobo, B&N, Libraries'}).",
+                "url": ubl,
+                "status": "live",
+                "regions": "global",
+            }
+
     # Filter out any accidental hidden/deleted entries from legacy CSVs
     by_url = {u: v for u, v in by_url.items() if v["id"].removeprefix("payhip-") not in HIDDEN_OR_DELETED_PAYHIP_SLUGS}
 
@@ -302,6 +387,9 @@ def build_books_catalog() -> list[dict]:
         "gbygdr": "payhip-3u1np",
         "gwwygl": "payhip-x9c5g",
         "hswmwa": "payhip-j0tdj",
+        "izdpkk": "payhip-rpn03",
+        "ggkxw": "payhip-gvsas",
+        "gissbg": "payhip-e4ux7",
     }
     if GUMROAD_LIVE_LEDGER.exists():
         glive = json.loads(GUMROAD_LIVE_LEDGER.read_text(encoding="utf-8"))
@@ -717,7 +805,7 @@ def build_software_catalog() -> list[dict]:
             "links": [
                 {"label": "Open Web App", "url": "https://localkeep.ai", "type": "web"},
                 {"label": "Microsoft Store", "url": "https://apps.microsoft.com/detail/9nqwj9qjh409", "type": "msstore"},
-                {"label": "Desktop Binaries (v1.28.52)", "url": "https://github.com/laynef/sage-desktop-releases/releases/latest", "type": "github"},
+                {"label": "Desktop Binaries (desktop-v1.28.52)", "url": "https://github.com/laynef/sage-desktop-releases/releases/tag/desktop-v1.28.52", "type": "github"},
                 {"label": "CLI on PyPI", "url": "https://pypi.org/project/local-keep-ai-cli/", "type": "pypi"},
             ],
         },
