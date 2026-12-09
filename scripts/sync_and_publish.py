@@ -29,9 +29,42 @@ def _clean_env() -> dict[str, str]:
     return env
 
 
+READONLY_GIT_CMDS = {"status", "diff", "show", "ls-files", "log"}
+
+
 def run(cmd: list[str], check: bool = True) -> subprocess.CompletedProcess[str]:
-    norm_cmd = [GIT_BIN if cmd and cmd[0] == "git" else cmd[0], *cmd[1:]] if cmd else cmd
-    return subprocess.run(norm_cmd, cwd=ROOT, env=_clean_env(), text=True, capture_output=True, check=check)
+    is_git = bool(cmd and cmd[0] == "git")
+    if is_git:
+        sub = cmd[1] if len(cmd) > 1 else ""
+        norm_cmd = (
+            [GIT_BIN, "--no-optional-locks", *cmd[1:]]
+            if sub in READONLY_GIT_CMDS and "--no-optional-locks" not in cmd
+            else [GIT_BIN, *cmd[1:]]
+        )
+    else:
+        norm_cmd = cmd
+
+    attempts = 5 if is_git else 1
+    proc: subprocess.CompletedProcess[str] | None = None
+    for attempt in range(1, attempts + 1):
+        proc = subprocess.run(norm_cmd, cwd=ROOT, env=_clean_env(), text=True, capture_output=True, check=False)
+        if proc.returncode == 0:
+            return proc
+        err_text = f"{proc.stdout or ''}\n{proc.stderr or ''}"
+        if is_git and proc.returncode == 128 and "index.lock" in err_text and attempt < attempts:
+            _clear_stale_git_lock(max_age_sec=60)
+            time.sleep(1.5 * attempt)
+            continue
+        break
+
+    assert proc is not None
+    if check and proc.returncode != 0:
+        if proc.stdout:
+            print(f"[cmd stdout] {norm_cmd}:\n{proc.stdout}", file=sys.stderr, flush=True)
+        if proc.stderr:
+            print(f"[cmd stderr] {norm_cmd}:\n{proc.stderr}", file=sys.stderr, flush=True)
+        raise subprocess.CalledProcessError(proc.returncode, norm_cmd, output=proc.stdout, stderr=proc.stderr)
+    return proc
 
 
 def _semantic_digest(raw_json_text: str) -> str:
@@ -149,34 +182,37 @@ def main() -> int:
         print("Real-time sync complete: zero net changes to commit.")
         return 0
 
-    run(
-        [
-            "git",
-            "add",
-            "data/catalog.json",
-            "data/links.json",
-            "assets",
-            "css",
-            "js",
-            "scripts",
-            "index.html",
-            "404.html",
-            "p",
-            "go",
-            "markets",
-            "markets.html",
-            "support",
-            "support.html",
-            "privacy",
-            "privacy.html",
-            "terms",
-            "terms.html",
-            "refunds",
-            "refunds.html",
-            "sitemap.xml",
-            "robots.txt",
-        ]
-    )
+    stage_paths = [
+        "data/catalog.json",
+        "data/links.json",
+        "assets",
+        "css",
+        "js",
+        "scripts",
+        "index.html",
+        "404.html",
+        "p",
+        "go",
+        "markets",
+        "markets.html",
+        "support",
+        "support.html",
+        "privacy",
+        "privacy.html",
+        "terms",
+        "terms.html",
+        "refunds",
+        "refunds.html",
+        "sitemap.xml",
+        "robots.txt",
+    ]
+    existing_or_tracked = [
+        p
+        for p in stage_paths
+        if (ROOT / p).exists() or run(["git", "ls-files", "--", p], check=False).stdout.strip()
+    ]
+    if existing_or_tracked:
+        run(["git", "add", "-A", "--", *existing_or_tracked])
     ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%MZ")
     commit = run(["git", "commit", "-m", f"Sync live product catalog ({ts})"], check=False)
     if commit.returncode == 0:
