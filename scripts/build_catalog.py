@@ -12,7 +12,9 @@ from pathlib import Path
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import book_media_unique
 import media_builder
+import stl_renderer
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS_PRINTS = ROOT / "assets" / "prints"
@@ -21,6 +23,12 @@ DATA_DIR = ROOT / "data"
 
 PIPELINE_DIR = Path.home() / "Desktop" / "A Follower of Christ" / "Publishing_Pipelines"
 CHANNEL_CSV = PIPELINE_DIR / "automation_state" / "product_channel_catalog.csv"
+WD_OUTPUT = PIPELINE_DIR / "wide_digital" / "output"
+PAYHIP_LIVE_LEDGER = WD_OUTPUT / "payhip_live_ledger.json"
+GUMROAD_LIVE_LEDGER = WD_OUTPUT / "gumroad_live_ledger.json"
+DIRECT_PACKETS_JSON = WD_OUTPUT / "direct_storefront_packets.json"
+PRIORITY_RUSH_STRIPE_URL = "https://buy.stripe.com/4gM5kC9yx4RB6U60Ho9k41y"
+HIDDEN_OR_DELETED_PAYHIP_SLUGS = {"ngsvb", "jo1pa", "vnu9f", "fz9bv"}
 
 
 def resolve_latest_live_csv() -> Path:
@@ -75,6 +83,12 @@ def normalize_lang_code(raw: str, title: str = "") -> str:
 
 def classify_book_category(title: str) -> str:
     t = title.casefold()
+    if "biblical psalms in song" in t or "classic christian hymns" in t or "sacred music" in t or "worship & revival" in t or "songbook" in t:
+        return "Sacred Music & Worship Albums"
+    if "graphic bible" in t or "comic" in t:
+        return "Graphic Bibles & Visual Vaults"
+    if "free bible study" in t or "free genesis" in t:
+        return "Free Bibles & Starter Packs"
     if "color" in t or "poster" in t or "slide" in t or "word search" in t or "puzzle" in t:
         return "Coloring, Puzzles & Classroom"
     if "deliverance" in t or "warfare" in t or "strongholds" in t or "armor" in t or "chains" in t:
@@ -198,6 +212,146 @@ def build_books_catalog() -> list[dict]:
         "payhip-p4t20": "Full 691-page Open English Bible (Commonwealth spelling edition) featuring the complete New Testament and selected Old Testament books formatted in a clean, distraction-free study PDF.",
         "payhip-bspnj": "Full 691-page Open English Bible (U.S. spelling edition) featuring the complete New Testament and selected Old Testament books formatted in a clean, distraction-free study PDF.",
     }
+    # Merge verified public live additions from payhip_live_ledger.json (albums, comic vaults, bundles)
+    packets_by_id: dict[str, dict] = {}
+    if DIRECT_PACKETS_JSON.exists():
+        dp_raw = json.loads(DIRECT_PACKETS_JSON.read_text(encoding="utf-8"))
+        for pkt in dp_raw.get("bundles", []):
+            if pkt.get("bundle_id"):
+                packets_by_id[pkt["bundle_id"]] = pkt
+
+    if PAYHIP_LIVE_LEDGER.exists():
+        plive = json.loads(PAYHIP_LIVE_LEDGER.read_text(encoding="utf-8"))
+        for key, rec in plive.items():
+            if not isinstance(rec, dict):
+                continue
+            url = str(rec.get("url") or "").strip()
+            if not url.startswith("https://payhip.com/b/") or rec.get("status") not in ("live_added", "live"):
+                continue
+            slug = url.rsplit("/", 1)[-1].casefold()
+            if slug in HIDDEN_OR_DELETED_PAYHIP_SLUGS:
+                continue
+            bundle_key = key.split("|", 1)[-1] if "|" in key else key
+            pkt = packets_by_id.get(bundle_key) or (
+                packets_by_id.get("DIRECT_BIBLE_MOMENTUM_AND_WORKBOOKS_BUNDLE")
+                if bundle_key == "DIRECT_BIBLE_MOMENTUM_WORKBOOKS"
+                else (packets_by_id.get("DIRECT_GLOBAL_OUTREACH_34_LANG_EPUB_VAULT") if bundle_key == "DIRECT_GLOBAL_OUTREACH_34_LANGUAGES" else {})
+            )
+            title = str(rec.get("title") or pkt.get("title") or bundle_key).strip()
+            price_val = rec.get("price_usd", pkt.get("price_usd", 0.0))
+            price = float(price_val) if str(price_val).strip() else 0.0
+            if "_arb_" in bundle_key or "Arabic" in title:
+                lang_raw = "Arabic"
+            elif "_es-419_" in bundle_key or "SPANISH" in bundle_key or "Español" in title:
+                lang_raw = "Spanish (Latin America)"
+            elif "34_LANGUAGES" in bundle_key:
+                lang_raw = "34-Language Multilingual"
+            else:
+                lang_raw = "English (US)"
+
+            pitch = str(pkt.get("pitch") or "").strip()
+            is_music = "MUSIC_" in bundle_key
+            fmt = (
+                "High-Resolution Audio Album ZIP (MP3/WAV + Artwork & License)"
+                if is_music
+                else ("34-Language EPUB Outreach ZIP" if "34_LANGUAGES" in bundle_key else "Instant Digital Download (PDF / EPUB / ZIP)")
+            )
+            desc = pitch or CUSTOM_BOOK_COPY.get(f"payhip-{slug}") or f"{title} — {fmt} ({lang_raw})."
+            if url not in by_url:
+                by_url[url] = {
+                    "id": f"payhip-{slug}",
+                    "division": "books",
+                    "platform": "Payhip",
+                    "title": title,
+                    "category": classify_book_category(title),
+                    "language": normalize_lang_code(lang_raw, title),
+                    "languageLabel": lang_raw,
+                    "priceUsd": price,
+                    "format": fmt,
+                    "description": desc,
+                    "url": url,
+                    "status": "live",
+                    "regions": "global",
+                }
+            elif pitch and len(pitch) > len(by_url[url].get("description", "")):
+                by_url[url]["description"] = pitch
+
+    # Filter out any accidental hidden/deleted entries from legacy CSVs
+    by_url = {u: v for u, v in by_url.items() if v["id"].removeprefix("payhip-") not in HIDDEN_OR_DELETED_PAYHIP_SLUGS}
+
+    # Merge verified public Gumroad storefront products & sibling links
+    gumroad_sibling_by_payhip: dict[str, list[str]] = {}
+    GUMROAD_TO_EXISTING = {
+        "dczoq": "payhip-kbrg6",
+        "obhgl": "payhip-9h3ch",
+        "dnavm": "payhip-qicz7",
+        "gkzpl": "payhip-5lysd",
+        "gsdqz": "payhip-un8mc",
+        "wqvice": "payhip-fdvkw",
+        "clfki": "payhip-1bx0v",
+        "argtrq": "payhip-wizte",
+        "nxusrt": "payhip-bwprs",
+        "qhmrl": "payhip-zpmh7",
+        "tasmm": "payhip-twmu7",
+        "reecso": "payhip-axhcg",
+        "uswjsv": "payhip-8ucof",
+        "cdaun": "payhip-1sitp",
+        "jaeviz": "payhip-yafvr",
+        "zxfdw": "payhip-y4jnl",
+        "xhsfnw": "payhip-4tcxv",
+        "gbygdr": "payhip-3u1np",
+        "gwwygl": "payhip-x9c5g",
+        "hswmwa": "payhip-j0tdj",
+    }
+    if GUMROAD_LIVE_LEDGER.exists():
+        glive = json.loads(GUMROAD_LIVE_LEDGER.read_text(encoding="utf-8"))
+        for gkey, grec in glive.items():
+            if not isinstance(grec, dict) or grec.get("status") != "published":
+                continue
+            gid = str(grec.get("id") or "").strip().lower()
+            gurl = str(grec.get("live_url") or "").strip()
+            gtitle = str(grec.get("title") or "").strip()
+            if not gid or not gurl.startswith("https://laynefaler.gumroad.com/l/"):
+                continue
+            if gid in GUMROAD_TO_EXISTING:
+                gumroad_sibling_by_payhip.setdefault(GUMROAD_TO_EXISTING[gid], []).append(gurl)
+                continue
+            raw_price = str(grec.get("price") or "0").replace("$", "").replace("+", "").strip()
+            try:
+                gprice = float(raw_price) if raw_price else 0.0
+            except ValueError:
+                gprice = 0.0
+            if "Arabic" in gtitle:
+                glang_raw = "Arabic"
+            elif "Spanish" in gtitle or "Español" in gtitle:
+                glang_raw = "Spanish (Latin America)"
+            else:
+                glang_raw = "English (US)"
+            is_audio = "MP3 Album" in gtitle or "Psalter" in gtitle or "Psalms" in gtitle or "Hymns" in gtitle
+            gfmt = (
+                "High-Resolution Audio Album ZIP (320kbps MP3 + Artwork & License)"
+                if is_audio
+                else "Instant Digital Download (PDF / EPUB / ZIP)"
+            )
+            gum_entry = {
+                "id": f"gumroad-{gid}",
+                "division": "books",
+                "platform": "Gumroad",
+                "title": gtitle,
+                "category": classify_book_category(gtitle),
+                "language": normalize_lang_code(glang_raw, gtitle),
+                "languageLabel": glang_raw,
+                "priceUsd": gprice,
+                "format": gfmt,
+                "description": f"{gtitle} — {gfmt} ({glang_raw}). Instant global delivery via Gumroad.",
+                "url": gurl,
+                "status": "live",
+                "regions": "global",
+            }
+            if gprice <= 0:
+                gum_entry["priceLabel"] = "Free ($0+ Open Ministry)"
+            by_url[gurl] = gum_entry
+
     internal_markers = (
         "payhip analytics",
         "independently checked",
@@ -217,7 +371,7 @@ def build_books_catalog() -> list[dict]:
         elif not raw_desc or any(m in low for m in internal_markers):
             b["description"] = f"{b['title']} — {b['format']} ({b.get('languageLabel') or 'Multilingual'})."
 
-    # Link sibling editions (Payhip + Amazon Kindle + Books2Read) across same normalized book title
+    # Link sibling editions (Payhip + Gumroad + Amazon Kindle + Books2Read) across same normalized book title
     def _norm_book(t: str) -> str:
         t = re.sub(r"\(.*?\)", "", t).casefold()
         return re.sub(r"[^a-z0-9]+", " ", t).strip()
@@ -232,22 +386,31 @@ def build_books_catalog() -> list[dict]:
         # Own primary link first
         primary_lbl = (
             "Payhip Instant Download" if b["platform"] == "Payhip"
-            else ("Amazon Kindle Store" if b["platform"] == "Amazon Kindle" else "Books2Read (Apple/Kobo/B&N)")
+            else ("Gumroad Storefront" if b["platform"] == "Gumroad"
+            else ("Amazon Kindle Store" if b["platform"] == "Amazon Kindle" else "Books2Read (Apple/Kobo/B&N)"))
         )
         links.append({"label": primary_lbl, "url": b["url"], "type": b["platform"].split()[0].lower()})
         seen_u.add(b["url"])
+        for gurl in gumroad_sibling_by_payhip.get(b["id"], []):
+            if gurl not in seen_u:
+                links.append({"label": "Gumroad Storefront", "url": gurl, "type": "gumroad"})
+                seen_u.add(gurl)
         for sib in grp:
             if sib["url"] in seen_u:
                 continue
             seen_u.add(sib["url"])
             lbl = (
                 "Payhip Instant Download" if sib["platform"] == "Payhip"
-                else ("Amazon Kindle Store" if sib["platform"] == "Amazon Kindle" else "Books2Read (Apple/Kobo/B&N)")
+                else ("Gumroad Storefront" if sib["platform"] == "Gumroad"
+                else ("Amazon Kindle Store" if sib["platform"] == "Amazon Kindle" else "Books2Read (Apple/Kobo/B&N)"))
             )
             entry_l: dict = {"label": lbl, "url": sib["url"], "type": sib["platform"].split()[0].lower()}
             if sib.get("asin"):
                 entry_l["asin"] = sib["asin"]
             links.append(entry_l)
+        if b["id"] == "payhip-axhcg":
+            if "https://laynefaler.gumroad.com/l/gbopo" not in seen_u:
+                links.append({"label": "Gumroad Free Genesis Comic Starter", "url": "https://laynefaler.gumroad.com/l/gbopo", "type": "gumroad"})
         b["links"] = links
 
     books.sort(key=lambda x: (-x["priceUsd"], x["title"].casefold()))
@@ -268,28 +431,14 @@ def convert_images() -> dict[str, str]:
                 im.save(out, "WEBP", quality=82, method=4)
         studio_map[png.stem] = f"assets/studio/{out.name}"
 
-    # Convert all 264 SKU CAD previews to compact 520x410 WebP
-    for png in sorted(PREVIEWS_DIR.glob("*_cad.png")):
-        sku = png.name.removesuffix("_cad.png")
-        out = ASSETS_PRINTS / f"{sku}.webp"
-        if not out.exists() or png.stat().st_mtime > out.stat().st_mtime:
-            with Image.open(png) as im:
-                im.thumbnail((520, 410), Image.Resampling.LANCZOS)
-                im.save(out, "WEBP", quality=80, method=4)
-
     return studio_map
 
 
 def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
     raw = json.loads(PRINTS_JSON.read_text(encoding="utf-8"))
     out = []
-    phase1_render = studio_map.get("phase1_planter_holiday", "")
-    phase2_render = studio_map.get("phase2_white_clear_pa612cf", "")
-    shared_studio = [
-        studio_map.get("catalog_lookbook_grid", ""),
-        studio_map.get("shop_hero_banner", ""),
-        studio_map.get("social_promo_card", ""),
-    ]
+    stl_galleries = stl_renderer.build_all_print_galleries(raw["products"])
+    products_by_sku = {p["sku"]: p for p in raw["products"]}
 
     stripe_by_sku: dict[str, str] = {}
     bundles_raw: list[dict] = []
@@ -378,10 +527,16 @@ def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
         pl_url = str(b.get("payment_link") or "").strip()
         if not bsku or not pl_url.startswith("https://buy.stripe.com/"):
             continue
-        inc_imgs = [f"assets/prints/{it['sku']}.webp" for it in (b.get("items") or []) if it.get("sku") and (ASSETS_PRINTS / f"{it['sku']}.webp").exists()]
-        gallery = list(dict.fromkeys([*inc_imgs, phase1_render, *shared_studio]))
-        gallery = [x for x in gallery if x]
+        inc_skus = [it["sku"] for it in (b.get("items") or []) if it.get("sku")]
         bm = bundle_meta.get(bsku, {})
+        gallery = stl_renderer.render_collection_gallery(
+            bsku,
+            b.get("name") or bsku,
+            bm.get("note", "Holiday Bundle · Ships Together in 1 Box"),
+            inc_skus,
+            products_by_sku,
+            is_digital=False,
+        )
         out.append({
             "id": f"print-{bsku.lower()}",
             "sku": bsku,
@@ -397,14 +552,19 @@ def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
             "description": bm.get("desc") or f"ForgeLayer Studio multi-piece gift bundle ({bsku}).",
             "dims": "Multi-piece boxed set",
             "tags": ["christmas", "holiday", "gift", "bundle", bsku.lower()],
-            "image": gallery[0] if gallery else phase1_render,
+            "image": gallery[0],
             "gallery": gallery,
             "language": "multi",
             "regions": "global",
             "status": "in_stock",
             "stripeUrl": pl_url,
+            "shippingRushUrl": PRIORITY_RUSH_STRIPE_URL,
+            "promoCode": "XMAS20",
             "url": pl_url,
-            "links": [{"label": "Buy Now · Stripe Checkout", "url": pl_url, "type": "stripe"}],
+            "links": [
+                {"label": "Buy Now · Stripe Checkout (Use XMAS20)", "url": pl_url, "type": "stripe"},
+                {"label": "Add 2-3 Day Rush Priority Shipping ($9.95)", "url": PRIORITY_RUSH_STRIPE_URL, "type": "stripe"},
+            ],
         })
 
     for p in raw["products"]:
@@ -413,9 +573,8 @@ def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
         dims = f"{bbox.get('x', 0):.0f}×{bbox.get('y', 0):.0f}×{bbox.get('z', 0):.0f} mm" if bbox else ""
         mins = round((p.get("print_time_seconds") or 0) / 60)
         grams = p.get("slice_metrics", {}).get("filament_grams") or p.get("cad_stats", {}).get("estimated_filament_g")
-        img_path = f"assets/prints/{sku}.webp"
-        phase_render = phase1_render if p.get("available_now") else phase2_render
-        gallery = [x for x in [img_path, phase_render, *shared_studio] if x]
+        gallery = stl_galleries.get(sku) or [f"assets/prints/{sku}.webp"]
+        img_path = gallery[0]
         pl_url = (p.get("stripe_payment_link") or stripe_by_sku.get(sku) or "").strip()
         entry = {
             "id": f"print-{sku.lower()}",
@@ -441,8 +600,13 @@ def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
         }
         if pl_url.startswith("https://buy.stripe.com/"):
             entry["stripeUrl"] = pl_url
+            entry["shippingRushUrl"] = PRIORITY_RUSH_STRIPE_URL
+            entry["promoCode"] = "XMAS20"
             entry["url"] = pl_url
-            entry["links"] = [{"label": "Buy Now · Stripe Checkout", "url": pl_url, "type": "stripe"}]
+            entry["links"] = [
+                {"label": "Buy Now · Stripe Checkout (Use XMAS20)", "url": pl_url, "type": "stripe"},
+                {"label": "Add 2-3 Day Rush Priority Shipping ($9.95)", "url": PRIORITY_RUSH_STRIPE_URL, "type": "stripe"},
+            ]
         out.append(entry)
 
     # Also include Instant Digital STL/3MF Creator Packs from digital_products.json
@@ -453,13 +617,14 @@ def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
             pl_url = str(d.get("stripe_payment_link") or stripe_by_sku.get(dsku) or "").strip()
             if not dsku or not pl_url.startswith("https://buy.stripe.com/"):
                 continue
-            inc_imgs = [
-                f"assets/prints/{inc}.webp"
-                for inc in (d.get("included_skus") or [])
-                if (ASSETS_PRINTS / f"{inc}.webp").exists()
-            ]
-            gallery = list(dict.fromkeys([*inc_imgs, phase1_render, *shared_studio]))
-            gallery = [x for x in gallery if x]
+            gallery = stl_renderer.render_collection_gallery(
+                dsku,
+                d.get("name") or dsku,
+                d.get("bundle_note", "Instant STL + 3MF ZIP · No Shipping Wait"),
+                list(d.get("included_skus") or []),
+                products_by_sku,
+                is_digital=True,
+            )
             dentry = {
                 "id": f"print-{dsku.lower()}",
                 "sku": dsku,
@@ -476,16 +641,44 @@ def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
                 "description": d.get("short_desc", ""),
                 "dims": "Digital STL + 3MF Instant Download",
                 "tags": [*list(d.get("tags", [])), "digital", "stl", "instant delivery"],
-                "image": gallery[0] if gallery else phase1_render,
+                "image": gallery[0],
                 "gallery": gallery,
                 "language": "multi",
                 "regions": "global",
                 "status": "in_stock",
                 "stripeUrl": pl_url,
+                "promoCode": "XMAS20",
                 "url": pl_url,
-                "links": [{"label": "Buy STL Pack · Instant Download", "url": pl_url, "type": "stripe"}],
+                "links": [{"label": "Buy STL Pack · Instant Download (Use XMAS20)", "url": pl_url, "type": "stripe"}],
             }
             out.append(dentry)
+
+    # Add Holiday Priority Rush Express Upgrade SKU with unique visual cards
+    rush_gallery = stl_renderer.render_priority_rush_gallery()
+    out.append({
+        "id": "print-ship-priority-xmas",
+        "sku": "SHIP-PRIORITY-XMAS",
+        "division": "prints",
+        "title": "Holiday Express Priority Rush Print & 2-3 Day Shipping Upgrade",
+        "category": "Express Shipping & Rush Upgrades",
+        "filament": "Priority Production Queue + 2-3 Day Express Carrier",
+        "phase": 1,
+        "availableNow": True,
+        "priceUsd": 9.95,
+        "bundleNote": "Front-of-Queue Same/Next-Day Print + USPS Priority / UPS 2-3 Day Upgrade",
+        "description": "Add to any physical Matte Black PLA 3D print or Holiday Gift Bundle order to jump to the front of the print queue and ship via 2-3 Day Priority carrier from Los Angeles, CA in time for Christmas.",
+        "dims": "Order Upgrade · Flat Rate US",
+        "tags": ["christmas", "holiday", "rush", "shipping", "express", "gift"],
+        "image": rush_gallery[0],
+        "gallery": rush_gallery,
+        "language": "multi",
+        "regions": "global",
+        "status": "in_stock",
+        "stripeUrl": PRIORITY_RUSH_STRIPE_URL,
+        "promoCode": "XMAS20",
+        "url": PRIORITY_RUSH_STRIPE_URL,
+        "links": [{"label": "Add 2-3 Day Priority Rush ($9.95)", "url": PRIORITY_RUSH_STRIPE_URL, "type": "stripe"}],
+    })
 
     # Prioritize Gift Bundles, Stripe Instant-Checkout Bestsellers, Digital STL Packs, Holiday SKUs, then Stock
     out.sort(key=lambda x: (
@@ -935,21 +1128,21 @@ def main() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     studio_map = convert_images()
     sw_galleries = media_builder.build_software_galleries()
-    book_assets, _, book_fallback = media_builder.build_books_assets()
 
     software = build_software_catalog()
-    sw_fallback = attach_software_galleries(software, sw_galleries)
+    attach_software_galleries(software, sw_galleries)
 
     books = build_books_catalog()
+    book_galleries = book_media_unique.build_all_book_galleries(books)
     for b in books:
-        g = media_builder.assign_book_gallery(b, book_assets, book_fallback)
+        g = book_galleries.get(b["id"], [])
         b["gallery"] = g
-        b["image"] = g[0]
+        b["image"] = g[0] if g else ""
 
     prints = build_prints_catalog(studio_map)
 
     # Tag holiday gift funnels across all divisions for high-conversion Christmas filtering
-    holiday_kws = ("xmas", "holiday", "snow", "tree", "candle", "controller", "magsafe", "coaster", "coffee", "bible", "prayer", "devotional", "library", "vault", "gift", "bundle", "local keep")
+    holiday_kws = ("xmas", "holiday", "snow", "tree", "candle", "controller", "magsafe", "coaster", "coffee", "bible", "prayer", "devotional", "library", "vault", "gift", "bundle", "local keep", "rush", "hymn", "psalm")
     for item in [*software, *books, *prints]:
         gtags: set[str] = set()
         text_hay = f"{item.get('title', '')} {item.get('sku', '')} {item.get('category', '')} {' '.join(item.get('tags', []))}".casefold()
@@ -968,14 +1161,25 @@ def main() -> None:
         item["redirectPath"] = f"go/{item['id']}/"
         if item.get("sku"):
             item["skuRedirectPath"] = f"go/{item['sku'].lower()}/"
-    print_fallback = [
-        x for x in [
-            studio_map.get("shop_hero_banner", ""),
-            studio_map.get("catalog_lookbook_grid", ""),
-            studio_map.get("phase1_planter_holiday", ""),
-            studio_map.get("social_promo_card", ""),
-        ] if x
-    ]
+
+    # Strict zero-shared-image invariant across ALL divisions and products
+    img_owners: dict[str, list[str]] = {}
+    under_three: list[tuple[str, int]] = []
+    for item in [*software, *books, *prints]:
+        gal = [x for x in (item.get("gallery") or []) if x]
+        if len(gal) < 3:
+            under_three.append((item["id"], len(gal)))
+        for im in gal:
+            img_owners.setdefault(im, []).append(item["id"])
+    shared = {im: own for im, own in img_owners.items() if len(own) > 1}
+    if shared:
+        sample = list(shared.items())[:10]
+        raise RuntimeError(f"Duplicate/shared product images across catalog ({len(shared)}): {sample}")
+    if under_three:
+        raise RuntimeError(f"Items with fewer than 3 product images ({len(under_three)}): {under_three[:10]}")
+
+    stripe_count = sum(1 for item in [*software, *books, *prints] if item.get("stripeUrl"))
+    bundle_count = sum(1 for item in [*software, *books, *prints] if item.get("isBundle"))
 
     catalog = {
         "updatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
@@ -988,16 +1192,25 @@ def main() -> None:
             "phone": "+1 (669) 649-8725",
             "address": "611 N Occidental Boulevard, Apt 9, Los Angeles, CA 90026, United States",
         },
+        "promo": {
+            "code": "XMAS20",
+            "percentOff": 20,
+            "priorityRushUrl": PRIORITY_RUSH_STRIPE_URL,
+            "freeStarterPayhipUrl": "https://payhip.com/b/aXHcg",
+            "freeStarterGumroadUrl": "https://laynefaler.gumroad.com/l/reecso",
+        },
         "studioImages": studio_map,
         "fallbackGalleries": {
-            "software": sw_fallback,
-            "books": book_fallback,
-            "prints": print_fallback,
+            "software": [],
+            "books": [],
+            "prints": [],
         },
         "counts": {
             "software": len(software),
             "books": len(books),
             "prints": len(prints),
+            "stripe": stripe_count,
+            "bundles": bundle_count,
             "total": len(software) + len(books) + len(prints),
         },
         "software": software,

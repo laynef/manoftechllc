@@ -307,18 +307,28 @@ def build_software_galleries() -> dict[str, list[str]]:
         "int-gh-cli": ("gh-cli", SAGE_PUBLIC / "int_github-cli.mp4", SAGE_INTEGRATIONS / "gh-extension" / "lk-icon.png"),
         "int-git-hooks": ("git-hooks", SAGE_PUBLIC / "int_git-hooks.mp4", SAGE_INTEGRATIONS / "git-hooks" / "lk-icon.png"),
     }
-    models_shared = (ASSETS_SOFTWARE / "localkeep-models-1.webp").relative_to(ROOT).as_posix() if (ASSETS_SOFTWARE / "localkeep-models-1.webp").exists() else hero
     for iid, (slug, mp4, cover_src) in int_videos.items():
         slides: list[str] = []
         if cover_src and cover_src.exists() and cover_src.name in ("cover.png", "fab_thumbnail_1920x1080.png"):
             w = save_webp(cover_src, ASSETS_SOFTWARE / f"int-{slug}-cover.webp")
             if w:
                 slides.append(w)
-        slides.extend(extract_video_frames(mp4, f"int-{slug}", ("0.5", "1.8", "3.2", "4.8")))
-        if hero:
-            slides.append(hero)
-        if models_shared:
-            slides.append(models_shared)
+        slides.extend(extract_video_frames(mp4, f"int-{slug}", ("0.4", "1.4", "2.6", "3.8", "5.0")))
+        ide_title = f"Local Keep AI — {slug.replace('-', ' ').title()} Integration"
+        ide_card = render_showcase_card(
+            ASSETS_SOFTWARE / f"int-{slug}-card.webp",
+            badge="Free · Open Source",
+            title=ide_title,
+            subtitle=f"Private offline & cloud LLM coding assistant for {slug.replace('-', ' ').title()}",
+            bullets=[
+                "Context-aware inline explanations, refactors & automated test drafting",
+                "Runs completely offline with local GGUF / ONNX / Ollama models or cloud API",
+                "Man Of Tech LLC · Permanent link via manoftechllc.com",
+            ],
+            code_snippet=f"manoftechllc.com/p/{iid}/",
+        )
+        if ide_card:
+            slides.append(ide_card)
         galleries[iid] = list(dict.fromkeys(slides))
 
     # 3. F.I.R.E. Android App
@@ -428,34 +438,42 @@ def build_software_galleries() -> dict[str, list[str]]:
         icon_path=VERSE_DIR / "icon-512.png",
     )
     bt_slides.append(bt_card)
-    for extra_src, extra_dst in [
-        (MASTERS_DIR / "open_english_bible_sunrise.png", ASSETS_SOFTWARE / "bibletrumper-art-1.webp"),
-        (MASTERS_DIR / "bible_01_momentum_all_66.png", ASSETS_SOFTWARE / "bibletrumper-art-2.webp"),
-    ]:
-        w = save_webp(extra_src, extra_dst, (800, 800))
-        if w:
-            bt_slides.append(w)
+    bt_slides.append(
+        render_showcase_card(
+            ASSETS_SOFTWARE / "bibletrumper-verse-finder.webp",
+            badge="Free Web App",
+            title="BibleTrumper Instant Verse Finder",
+            subtitle="Lightning-fast Scripture lookup, cross-references & keyword concordances",
+            bullets=[
+                "Sub-second verse search across public domain & modern translations",
+                "Zero paywalls, zero ads — free Christian Scripture web application",
+                "Cross-references, parallel passage view & sermon bookmarking",
+            ],
+            code_snippet="https://www.bibletrumper.net/",
+            accent=(146, 64, 14),
+            icon_path=VERSE_DIR / "icon-512.png",
+        )
+    )
+    bt_slides.append(
+        render_showcase_card(
+            ASSETS_SOFTWARE / "bibletrumper-study-hub.webp",
+            badge="bibletrumper.net",
+            title="BibleTrumper Christian Sanctuary",
+            subtitle="Daily reading plans, topical prayers & multilingual study companion",
+            bullets=[
+                "Companion web platform for A Follower of Christ books & audio",
+                "Mobile & desktop friendly reading experience worldwide",
+                "Built and maintained by Man Of Tech LLC",
+            ],
+            code_snippet="https://manoftechllc.com/p/soft-bibletrumper/",
+            accent=(30, 64, 175),
+            icon_path=VERSE_DIR / "icon-512.png",
+        )
+    )
     galleries["soft-bibletrumper"] = list(dict.fromkeys(bt_slides))
 
-    # 7. Fallbacks for any dynamically discovered software / package
-    galleries["__fallback__"] = [
-        render_showcase_card(
-            ASSETS_SOFTWARE / "fallback-dev-1.webp",
-            badge="Man Of Tech LLC Software",
-            title="Live Catalog Integration",
-            subtitle="Open-source software, packages & multi-platform releases",
-            bullets=["Maintained directly on GitHub, npm & PyPI", "Free worldwide distribution", "Direct links verified live"],
-            code_snippet="https://manoftechllc.com/#software",
-        ),
-        render_showcase_card(
-            ASSETS_SOFTWARE / "fallback-dev-2.webp",
-            badge="Developer Ecosystem",
-            title="Cross-Platform Tools",
-            subtitle="CLIs, Node.js modules, IDE plugins & cloud utilities",
-            bullets=["Built by Layne Faler", "MIT & commercial licensing options", "Support: laynefaler@gmail.com"],
-            accent=(15, 118, 110),
-        ),
-    ]
+    # 7. Keep fallback slot empty so every software item owns exclusive bespoke media
+    galleries["__fallback__"] = []
     return galleries
 
 

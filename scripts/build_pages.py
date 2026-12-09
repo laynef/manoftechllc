@@ -208,6 +208,7 @@ def build_home(counts: dict) -> str:
         <button type="button" class="btn btn-primary" id="copy-xmas-code-btn" data-promo="XMAS20">Copy Code: XMAS20 (20% Off)</button>
         <button type="button" class="btn btn-secondary" data-jump-gift="bundle">Shop Gift Bundles</button>
         <button type="button" class="btn btn-secondary" data-jump-gift="stripe-instant">1-Click Checkout</button>
+        <a class="btn btn-secondary" href="https://buy.stripe.com/4gM5kC9yx4RB6U60Ho9k41y" target="_blank" rel="noopener">2-3 Day Rush ($9.95)</a>
       </div>
     </section>
 
@@ -225,8 +226,8 @@ def build_home(counts: dict) -> str:
 
       <div id="gift-filter-bar" class="gift-chips" role="group" aria-label="Holiday gift collections">
         <button type="button" class="gift-chip" data-gift="all" aria-pressed="true">All Items</button>
-        <button type="button" class="gift-chip" data-gift="bundle" aria-pressed="false">Gift Bundles (<span id="bundle-chip-count">14</span> Sets · Up to 20% Off)</button>
-        <button type="button" class="gift-chip" data-gift="stripe-instant" aria-pressed="false">1-Click Stripe Checkout (<span id="stripe-chip-count">223</span> Links)</button>
+        <button type="button" class="gift-chip" data-gift="bundle" aria-pressed="false">Gift Bundles (<span id="bundle-chip-count">{counts.get('bundles', 14)}</span> Sets · Up to 20% Off)</button>
+        <button type="button" class="gift-chip" data-gift="stripe-instant" aria-pressed="false">1-Click Stripe Checkout (<span id="stripe-chip-count">{counts.get('stripe', 224)}</span> Links)</button>
         <button type="button" class="gift-chip" data-gift="under-20" aria-pressed="false">Under $20 Stocking Stuffers</button>
         <button type="button" class="gift-chip" data-gift="holiday-gift" aria-pressed="false">Christmas &amp; Gift Picks</button>
         <button type="button" class="gift-chip" data-gift="instant-digital" aria-pressed="false">Instant Digital Delivery</button>
@@ -308,7 +309,7 @@ def build_home(counts: dict) -> str:
 """
     return page_shell(
         title="Man Of Tech LLC | Software, AI Tools, Books & Architectural 3D Prints",
-        description="Official global product storefront for Man Of Tech LLC (Layne Faler): Local Keep AI, mobile apps, Chrome extensions, books & Bibles, and 264 architectural 3D printed hardware products.",
+        description=f"Official global product storefront for Man Of Tech LLC (Layne Faler): {counts['software']} software & AI tools, {counts['books']} live digital books, albums & graphic Bible vaults, and {counts['prints']} architectural 3D printed hardware products & kits.",
         canonical="/",
         active_nav="home",
         prefix="",

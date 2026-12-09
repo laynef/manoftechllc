@@ -113,16 +113,50 @@ export async function initMarketsDirectory(rootPrefix = "") {
     listEl.append(frag);
   };
 
-  try {
-    const res = await fetch(`${rootPrefix}data/links.json`, { cache: "no-cache" });
-    if (res.ok) {
-      const json = await res.json();
-      records = json.products || [];
+  const RAW_LINKS_URL = "https://raw.githubusercontent.com/laynef/manoftechllc/main/data/links.json";
+  let lastUpdatedAt = "";
+  let lastFetchAt = 0;
+
+  const refreshLinks = async (isBackground = false) => {
+    lastFetchAt = Date.now();
+    const tryJson = async (url, init) => {
+      try {
+        const res = await fetch(url, init);
+        return res.ok ? await res.json() : null;
+      } catch {
+        return null;
+      }
+    };
+    const opts = isBackground ? { cache: "no-store", priority: "low" } : { cache: "no-cache" };
+    const [localJson, rawJson] = await Promise.all([
+      tryJson(`${rootPrefix}data/links.json`, opts),
+      tryJson(RAW_LINKS_URL, { cache: "no-store", priority: "low" }),
+    ]);
+    const pick = [rawJson, localJson]
+      .filter((x) => x && Array.isArray(x.products))
+      .sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0))[0];
+    const pickMs = Date.parse(pick?.updatedAt || "") || 0;
+    const prevMs = Date.parse(lastUpdatedAt || "") || 0;
+    if (pick && (!lastUpdatedAt || pickMs > prevMs)) {
+      lastUpdatedAt = pick.updatedAt || "";
+      records = pick.products;
       render();
+    } else if (!records.length && !pick && countEl) {
+      countEl.textContent = "Unable to load live market directory.";
     }
-  } catch (err) {
-    if (countEl) countEl.textContent = `Unable to load directory: ${err.message}`;
-  }
+  };
+
+  await refreshLinks(false);
+  window.setInterval(() => {
+    if (document.visibilityState === "visible") void refreshLinks(true);
+  }, 60 * 1000);
+  const onResume = () => {
+    if (document.visibilityState === "visible" && Date.now() - lastFetchAt > 20000) {
+      void refreshLinks(true);
+    }
+  };
+  document.addEventListener("visibilitychange", onResume);
+  window.addEventListener("focus", onResume);
 
   if (searchEl) {
     searchEl.addEventListener("input", () => {

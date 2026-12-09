@@ -6,15 +6,10 @@ export function resolveGallery(item, fallbacks = null) {
   const raw = [];
   if (Array.isArray(item.gallery)) raw.push(...item.gallery);
   if (item.image) raw.push(item.image);
-  const divFallback = fallbacks?.[item.division]
-    || fallbacks?.software
-    || ["assets/studio/shop_hero_banner.webp", "assets/software/localkeep-hero.webp"];
   const dedup = [...new Set(raw.filter(Boolean))];
-  for (const fb of divFallback) {
-    if (dedup.length >= 2) break;
-    if (fb && !dedup.includes(fb)) dedup.push(fb);
-  }
-  return dedup.length ? dedup : ["assets/studio/shop_hero_banner.webp"];
+  if (dedup.length) return dedup;
+  const divFallback = fallbacks?.[item.division] || [];
+  return divFallback.filter(Boolean);
 }
 
 export function createSlideGallery(
@@ -31,7 +26,7 @@ export function createSlideGallery(
   const slides = resolveGallery(item, fallbacks);
   let idx = ((startIndex % slides.length) + slides.length) % slides.length;
   const altBase = item.filament ? `${item.title} (${item.filament})` : item.title;
-  const fbImg = `${rootPrefix}${fallbacks?.[item.division]?.[0] || "assets/studio/shop_hero_banner.webp"}`;
+  const fbImg = slides[0] ? `${rootPrefix}${slides[0]}` : "";
 
   const wrap = document.createElement("div");
   wrap.className = `gallery-box${large ? " is-large" : ""}`;

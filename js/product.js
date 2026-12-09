@@ -47,38 +47,104 @@ export function initProductPage(productId, rootPrefix = "../../") {
     } catch { /* ignore */ }
   }
 
-  const galleryMount = document.getElementById("product-gallery-mount");
-  const allAssetsMount = document.getElementById("product-all-assets-mount");
-  if (itemData && galleryMount) {
+  const RAW_CATALOG_URL = "https://raw.githubusercontent.com/laynef/manoftechllc/main/data/catalog.json";
+  let currentUpdatedMs = Date.parse(itemData?.catalogUpdatedAt || "") || 0;
+  let lastSnapshotJson = itemData ? JSON.stringify({
+    priceUsd: itemData.priceUsd,
+    priceLabel: itemData.priceLabel,
+    stripeUrl: itemData.stripeUrl,
+    links: itemData.links,
+    gallery: itemData.gallery,
+  }) : "";
+  let galleryCtrl = null;
+  let lastLiveCheck = 0;
+
+  const renderGalleryAndAssets = () => {
+    const galleryMount = document.getElementById("product-gallery-mount");
+    const allAssetsMount = document.getElementById("product-all-assets-mount");
+    if (!itemData || !galleryMount) return;
     const dlLink = document.getElementById("download-current-asset");
-    const ctrl = createSlideGallery(itemData, {
+    galleryCtrl = createSlideGallery(itemData, {
       rootPrefix,
       large: true,
       onSlideChange: (src) => {
         if (dlLink) dlLink.href = src;
       },
     });
-    galleryMount.replaceChildren(ctrl.element);
-    if (dlLink) dlLink.href = ctrl.currentSrc();
-
-    document.addEventListener("keydown", (e) => {
-      if (e.target && ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) return;
-      if (e.key === "ArrowLeft") ctrl.step(-1);
-      else if (e.key === "ArrowRight") ctrl.step(1);
-    });
+    galleryMount.replaceChildren(galleryCtrl.element);
+    if (dlLink) dlLink.href = galleryCtrl.currentSrc();
 
     if (allAssetsMount) {
-      const gridEl = createVisualGrid(itemData, ctrl.slides, {
+      const gridEl = createVisualGrid(itemData, galleryCtrl.slides, {
         rootPrefix,
         headingTag: "h2",
         onSelectSlide: (idx) => {
-          ctrl.setSlide(idx);
+          galleryCtrl.setSlide(idx);
           galleryMount.scrollIntoView({ behavior: "smooth", block: "nearest" });
         },
       });
       allAssetsMount.replaceChildren(gridEl);
     }
-  }
+  };
+
+  renderGalleryAndAssets();
+
+  document.addEventListener("keydown", (e) => {
+    if (!galleryCtrl || (e.target && ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName))) return;
+    if (e.key === "ArrowLeft") galleryCtrl.step(-1);
+    else if (e.key === "ArrowRight") galleryCtrl.step(1);
+  });
+
+  const pollLiveProduct = async () => {
+    lastLiveCheck = Date.now();
+    const fetchJson = async (url) => {
+      try {
+        const res = await fetch(url, { cache: "no-store", priority: "low" });
+        return res.ok ? await res.json() : null;
+      } catch {
+        return null;
+      }
+    };
+    const [rawCat, localCat] = await Promise.all([
+      fetchJson(RAW_CATALOG_URL),
+      fetchJson(`${rootPrefix}data/catalog.json`),
+    ]);
+    const cat = [rawCat, localCat]
+      .filter((c) => c && Array.isArray(c.prints))
+      .sort((a, b) => (Date.parse(b.updatedAt || "") || 0) - (Date.parse(a.updatedAt || "") || 0))[0];
+    if (!cat) return;
+    const candidateMs = Date.parse(cat.updatedAt || "") || 0;
+    if (currentUpdatedMs && candidateMs && candidateMs <= currentUpdatedMs) return;
+    const pool = [...(cat.software || []), ...(cat.books || []), ...(cat.prints || [])];
+    const fresh = pool.find((x) => x.id === productId);
+    if (!fresh) return;
+    if (candidateMs > currentUpdatedMs) currentUpdatedMs = candidateMs;
+    const nextSnap = JSON.stringify({
+      priceUsd: fresh.priceUsd,
+      priceLabel: fresh.priceLabel,
+      stripeUrl: fresh.stripeUrl,
+      links: fresh.links,
+      gallery: fresh.gallery,
+    });
+    if (nextSnap !== lastSnapshotJson) {
+      lastSnapshotJson = nextSnap;
+      itemData = fresh;
+      updateLocalizedView(stateLocale);
+      renderGalleryAndAssets();
+    }
+  };
+
+  void pollLiveProduct();
+  window.setInterval(() => {
+    if (document.visibilityState === "visible") void pollLiveProduct();
+  }, 60 * 1000);
+  const onResume = () => {
+    if (document.visibilityState === "visible" && Date.now() - lastLiveCheck > 20000) {
+      void pollLiveProduct();
+    }
+  };
+  document.addEventListener("visibilitychange", onResume);
+  window.addEventListener("focus", onResume);
 
   document.querySelectorAll("[data-copy-url]").forEach((btn) => {
     btn.addEventListener("click", async () => {

@@ -382,7 +382,7 @@ def main() -> int:
     sync_github_repos(catalog["software"])
     sync_stripe_products(catalog)
 
-    # Guarantee every product has an image and bespoke/rich multi-image gallery
+    # Guarantee every product has its own unique bespoke multi-image gallery (ZERO shared fallbacks)
     try:
         import sys as _sys  # noqa: PLC0415
         _sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -390,14 +390,10 @@ def main() -> int:
     except Exception:
         media_builder = None
 
-    fallbacks = catalog.get("fallbackGalleries") or {}
-    fb_set = {x for lst in fallbacks.values() for x in (lst or [])}
     for div in ("software", "books", "prints"):
-        div_fb = [x for x in (fallbacks.get(div) or fallbacks.get("software") or []) if x]
         for item in catalog.get(div) or []:
             gal = [x for x in (item.get("gallery") or ([item["image"]] if item.get("image") else [])) if x]
-            uses_only_fallback = not gal or set(gal).issubset(fb_set)
-            if media_builder is not None and uses_only_fallback and item.get("id", "").startswith(("npm-", "gh-", "stripe-")):
+            if media_builder is not None and len(gal) < 3:
                 cmd = f"npm install {item['title']}" if item["id"].startswith("npm-") else item.get("url", "")
                 gal = media_builder.build_package_gallery(
                     item["id"],
@@ -411,12 +407,6 @@ def main() -> int:
                         f"Platform: {', '.join(item.get('platforms', ['Cross-Platform']))}",
                     ],
                 )
-            elif not gal:
-                gal = list(div_fb)
-            elif len(gal) == 1 and div_fb:
-                for extra in div_fb:
-                    if extra not in gal:
-                        gal.append(extra)
             item["gallery"] = gal
             if gal:
                 item["image"] = gal[0]
@@ -425,10 +415,25 @@ def main() -> int:
             if item.get("sku"):
                 item["skuRedirectPath"] = f"go/{item['sku'].lower()}/"
 
+    # Enforce strict zero-shared-image invariant across all divisions
+    owners: dict[str, list[str]] = {}
+    for div in ("software", "books", "prints"):
+        for item in catalog.get(div) or []:
+            for im in (item.get("gallery") or []):
+                owners.setdefault(im, []).append(item["id"])
+    shared = {k: v for k, v in owners.items() if len(v) > 1}
+    if shared:
+        raise RuntimeError(f"Shared image detected after live sync ({len(shared)}): {list(shared.items())[:5]}")
+
+    stripe_count = sum(1 for div in ("software", "books", "prints") for x in catalog.get(div) or [] if x.get("stripeUrl"))
+    bundle_count = sum(1 for div in ("software", "books", "prints") for x in catalog.get(div) or [] if x.get("isBundle"))
+    catalog["fallbackGalleries"] = {"software": [], "books": [], "prints": []}
     catalog["counts"] = {
         "software": len(catalog["software"]),
         "books": len(catalog["books"]),
         "prints": len(catalog["prints"]),
+        "stripe": stripe_count,
+        "bundles": bundle_count,
         "total": len(catalog["software"]) + len(catalog["books"]) + len(catalog["prints"]),
     }
 

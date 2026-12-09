@@ -94,7 +94,7 @@ def _write_redirect_page(slug: str, target_url: str, title: str, *, asin: str = 
     return f"{DOMAIN}/go/{slug}/"
 
 
-def _build_product_detail_html(item: dict, link_record: dict, page_shell: Callable[..., str]) -> str:
+def _build_product_detail_html(item: dict, link_record: dict, page_shell: Callable[..., str], catalog_updated_at: str = "") -> str:
     pid = item["id"]
     title = item["title"]
     esc_title = html.escape(title)
@@ -193,10 +193,12 @@ def _build_product_detail_html(item: dict, link_record: dict, page_shell: Callab
     )
 
     action_buttons: list[str] = []
-    for m in link_record["markets"]:
+    for idx_m, m in enumerate(link_record["markets"]):
         m_url = html.escape(m["targetUrl"], quote=True)
         m_lbl = html.escape(m["label"])
-        attrs = ['class="btn btn-primary"', f'href="{m_url}"', 'target="_blank"', 'rel="noopener"', "data-market-link"]
+        is_rush_addon = "rush priority shipping" in m["label"].lower()
+        btn_cls = "btn btn-secondary" if (is_rush_addon or idx_m > 0 and item.get("stripeUrl")) else "btn btn-primary"
+        attrs = [f'class="{btn_cls}"', f'href="{m_url}"', 'target="_blank"', 'rel="noopener"', "data-market-link"]
         if m.get("asin"):
             attrs.append(f'data-asin="{html.escape(m["asin"], quote=True)}"')
         if item.get("playPackage") and "play.google.com" in m["targetUrl"]:
@@ -248,7 +250,7 @@ def _build_product_detail_html(item: dict, link_record: dict, page_shell: Callab
         for i, g in enumerate(gallery)
     )
 
-    product_payload = json.dumps(item, ensure_ascii=False).replace("</", "<\\/")
+    product_payload = json.dumps({**item, "catalogUpdatedAt": catalog_updated_at}, ensure_ascii=False).replace("</", "<\\/")
 
     body = f"""
   <main id="main-content" class="wrap" tabindex="-1">
@@ -494,7 +496,7 @@ def generate_all_routes(catalog: dict, page_shell: Callable[..., str]) -> None:
         # Product detail page /p/<id>/index.html
         p_dir = p_root / pid
         p_dir.mkdir(parents=True, exist_ok=True)
-        (p_dir / "index.html").write_text(_build_product_detail_html(item, rec, page_shell), encoding="utf-8")
+        (p_dir / "index.html").write_text(_build_product_detail_html(item, rec, page_shell, str(catalog.get("updatedAt") or "")), encoding="utf-8")
         sitemap_urls.append((f"{DOMAIN}/p/{pid}/", "0.8"))
 
     # Branded flagship campaign redirects
@@ -511,6 +513,11 @@ def generate_all_routes(catalog: dict, page_shell: Callable[..., str]) -> None:
         ("holiday-bundle", "https://buy.stripe.com/6oUaEWeSR83N2DQ75M9k40n", "Holiday Modern Shelf Pair (2-Pack Bundle)"),
         ("desk-bundle", "https://buy.stripe.com/14A7sK9yxfwfa6iahY9k40m", "Matte Black Desk Command Kit (3-Pack Bundle)"),
         ("gamer-bundle", "https://buy.stripe.com/dRm00i4ed0BlguG1Ls9k40o", "Gamer Command Pack (3-Pack Bundle)"),
+        ("rush-shipping", "https://buy.stripe.com/4gM5kC9yx4RB6U60Ho9k41y", "2-3 Day Holiday Express Priority Rush Upgrade ($9.95)"),
+        ("priority-shipping", "https://buy.stripe.com/4gM5kC9yx4RB6U60Ho9k41y", "2-3 Day Holiday Express Priority Rush Upgrade ($9.95)"),
+        ("free-starter", "https://payhip.com/b/aXHcg", "Free Bible Study & Genesis Coloring Starter Pack ($0)"),
+        ("gumroad-starter", "https://laynefaler.gumroad.com/l/reecso", "Free Bible Study & Genesis Coloring Starter Pack ($0+ Gumroad)"),
+        ("gumroad-comic-starter", "https://laynefaler.gumroad.com/l/gbopo", "Free Genesis Bible Comic & Study Starter Pack ($0+ Gumroad)"),
         ("localkeep", "https://localkeep.ai", "Local Keep AI Platform"),
         ("fire", "https://play.google.com/store/apps/details?id=org.fireinvestments.prod", "F.I.R.E. Android App"),
         ("answermate", "https://chromewebstore.google.com/detail/answermate-pro-ai-study-a/lgbagbdioahbpoodmihgdalmccfmdnph", "AnswerMate Pro Extension"),

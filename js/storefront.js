@@ -10,7 +10,8 @@ import { createSlideGallery, createVisualGrid, resolveGallery } from "./gallery.
 
 const PAGE_SIZE = 36;
 const LIVE_CACHE_KEY = "mot_live_feed_v2";
-const LIVE_CACHE_TTL_MS = 5 * 60 * 1000;
+const LIVE_CACHE_TTL_MS = 60 * 1000;
+const LIVE_POLL_INTERVAL_MS = 60 * 1000;
 const LAUNCH_CUTOFF_ISO = "2026-12-08T00:00:00Z";
 const RAW_CATALOG_URL = "https://raw.githubusercontent.com/laynef/manoftechllc/main/data/catalog.json";
 
@@ -264,16 +265,50 @@ export async function initStorefront(rootPrefix = "") {
     return changed;
   };
 
-  const hydrateLiveSources = async () => {
+  let pendingCatalog = null;
+  let lastLiveFetchAt = 0;
+
+  const isDialogOpen = () => Boolean(detailDialog?.open || cartDialog?.open);
+
+  const commitCatalogUpdate = (nextCatalog) => {
+    state.catalog = nextCatalog;
+    syncStatCounts();
+    populateFilters();
+    renderCatalog();
+  };
+
+  if (typeof HTMLDialogElement !== "undefined" && !("closedBy" in HTMLDialogElement.prototype)) {
+    const isOutside = (e, dlg) => {
+      const r = dlg.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    for (const dlg of [detailDialog, cartDialog].filter(Boolean)) {
+      let pressedOutside = false;
+      dlg.addEventListener("pointerdown", (e) => { pressedOutside = isOutside(e, dlg); });
+      dlg.addEventListener("pointerup", (e) => { if (pressedOutside && isOutside(e, dlg)) dlg.close(); });
+    }
+  }
+
+  for (const dlg of [detailDialog, cartDialog].filter(Boolean)) {
+    dlg.addEventListener("close", () => {
+      if (pendingCatalog && !isDialogOpen()) {
+        const queued = pendingCatalog;
+        pendingCatalog = null;
+        commitCatalogUpdate(queued);
+      }
+    });
+  }
+
+  const hydrateLiveSources = async (force = false) => {
     try {
-      const cachedRaw = localStorage.getItem(LIVE_CACHE_KEY);
+      const cachedRaw = !force ? localStorage.getItem(LIVE_CACHE_KEY) : null;
       if (cachedRaw) {
         const cached = JSON.parse(cachedRaw);
         if (cached && Date.now() - cached.fetchedAt < LIVE_CACHE_TTL_MS) {
           if (applyLiveFeed(cached.feed)) {
             syncStatCounts();
             populateFilters();
-            renderCatalog();
+            if (!isDialogOpen()) renderCatalog();
           }
           updateSyncStatusText(cached.fetchedAt, true);
           return;
@@ -283,29 +318,39 @@ export async function initStorefront(rootPrefix = "") {
 
     const safeJson = async (url) => {
       try {
-        const r = await fetch(url, { cache: "no-store" });
+        const r = await fetch(url, { cache: "no-store", priority: "low" });
         return r.ok ? await r.json() : null;
       } catch {
         return null;
       }
     };
 
-    const [rawCatalogRes, pypiRes, itunesRes, npmRes] = await Promise.all([
+    lastLiveFetchAt = Date.now();
+    const [rawCatalogRes, localFreshRes, pypiRes, itunesRes, npmRes] = await Promise.all([
       safeJson(RAW_CATALOG_URL),
+      safeJson(`${rootPrefix}data/catalog.json`),
       safeJson("https://pypi.org/pypi/local-keep-ai-cli/json"),
       safeJson("https://itunes.apple.com/lookup?id=6766969757"),
       safeJson("https://registry.npmjs.org/-/v1/search?text=maintainer:lfaler&size=50"),
     ]);
 
+    const freshestRemote = [rawCatalogRes, localFreshRes]
+      .filter((c) => c?.updatedAt && c?.counts)
+      .sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt))[0];
+
     if (
-      rawCatalogRes?.updatedAt
+      freshestRemote
       && state.catalog?.updatedAt
-      && new Date(rawCatalogRes.updatedAt) > new Date(state.catalog.updatedAt)
+      && (
+        new Date(freshestRemote.updatedAt) > new Date(state.catalog.updatedAt)
+        || freshestRemote.counts?.total !== state.catalog.counts?.total
+      )
     ) {
-      state.catalog = rawCatalogRes;
-      syncStatCounts();
-      populateFilters();
-      renderCatalog();
+      if (isDialogOpen()) {
+        pendingCatalog = freshestRemote;
+      } else {
+        commitCatalogUpdate(freshestRemote);
+      }
     }
 
     const feed = {
@@ -333,7 +378,7 @@ export async function initStorefront(rootPrefix = "") {
     if (applyLiveFeed(feed)) {
       syncStatCounts();
       populateFilters();
-      renderCatalog();
+      if (!isDialogOpen()) renderCatalog();
     }
     updateSyncStatusText(Date.now(), true);
   };
@@ -347,7 +392,21 @@ export async function initStorefront(rootPrefix = "") {
     updateSyncStatusText(state.catalog.updatedAt, false);
     populateFilters();
     renderCatalog();
-    void hydrateLiveSources();
+    void hydrateLiveSources(false);
+
+    window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void hydrateLiveSources(true);
+      }
+    }, LIVE_POLL_INTERVAL_MS);
+
+    const refreshOnResume = () => {
+      if (document.visibilityState === "visible" && Date.now() - lastLiveFetchAt > 20000) {
+        void hydrateLiveSources(true);
+      }
+    };
+    document.addEventListener("visibilitychange", refreshOnResume);
+    window.addEventListener("focus", refreshOnResume);
   };
 
   const allItems = () => {
@@ -548,15 +607,16 @@ export async function initStorefront(rootPrefix = "") {
     actionsEl.append(pageLink);
 
     if (item.links && item.links.length) {
-      for (const lnk of item.links) {
+      item.links.forEach((lnk, lIdx) => {
         const a = document.createElement("a");
-        a.className = "btn btn-primary";
+        const isAddon = lIdx > 0 && (item.stripeUrl || /rush priority shipping/i.test(lnk.label || ""));
+        a.className = isAddon ? "btn btn-secondary" : "btn btn-primary";
         a.href = localizeProductUrl({ ...item, url: lnk.url, asin: lnk.asin || item.asin }, state.locale.lang, state.locale.country);
         a.target = "_blank";
         a.rel = "noopener";
         a.textContent = lnk.label;
         actionsEl.append(a);
-      }
+      });
     } else if (item.url) {
       const a = document.createElement("a");
       a.className = "btn btn-primary";
@@ -712,7 +772,9 @@ export async function initStorefront(rootPrefix = "") {
           ma.href = localizeProductUrl({ ...item, url: lnk.url, asin: lnk.asin || item.asin }, state.locale.lang, state.locale.country);
           ma.target = "_blank";
           ma.rel = "noopener";
-          ma.textContent = lnk.label;
+          ma.textContent = lnk.label
+            .replace("Buy Now · Stripe Checkout (Use XMAS20)", "Stripe Instant")
+            .replace("Add 2-3 Day Rush Priority Shipping ($9.95)", "2-3D Rush ($9.95)");
           mWrap.append(ma);
         }
         bodyWrap.append(mWrap);
