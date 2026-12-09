@@ -9,6 +9,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -49,6 +50,31 @@ def _head_text(rel_path: str) -> str | None:
     return proc.stdout if proc.returncode == 0 else None
 
 
+def _clear_stale_git_lock(max_age_sec: int = 120) -> None:
+    """Remove orphaned .git/index.lock and unmerged index state from crashed git runs."""
+    idx_lock = ROOT / ".git" / "index.lock"
+    if idx_lock.exists():
+        try:
+            age = time.time() - idx_lock.stat().st_mtime
+        except OSError:
+            age = 0
+        if age >= max_age_sec:
+            ps = subprocess.run(["pgrep", "-x", "git"], capture_output=True, text=True, check=False)
+            if not ps.stdout.strip():
+                idx_lock.unlink(missing_ok=True)
+                print(f"Removed stale .git/index.lock (age {int(age)}s).", flush=True)
+
+
+def _recover_unmerged_index() -> None:
+    """Clear leftover rebase/merge/unmerged index states before pulling and rebuilding."""
+    if (ROOT / ".git" / "rebase-merge").exists() or (ROOT / ".git" / "rebase-apply").exists():
+        run(["git", "rebase", "--abort"], check=False)
+    unmerged = run(["git", "diff", "--name-only", "--diff-filter=U"], check=False)
+    if unmerged.stdout.strip():
+        run(["git", "reset", "--mixed", "HEAD"], check=False)
+        print("Recovered leftover unmerged index state cleanly.", flush=True)
+
+
 def main() -> int:
     LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
     lock_fh = LOCK_FILE.open("w", encoding="utf-8")
@@ -58,10 +84,14 @@ def main() -> int:
         print("Sync already running in another process; skipping overlapping trigger.")
         return 0
 
+    _clear_stale_git_lock()
+    _recover_unmerged_index()
+
     # Keep working tree clean with remote commits first
     pull = run(["git", "pull", "--rebase", "--autostash", "origin", "main"], check=False)
     if pull.returncode != 0:
         print(pull.stdout, pull.stderr, file=sys.stderr)
+        _recover_unmerged_index()
 
     run([sys.executable, str(SCRIPTS / "build_catalog.py")])
     run([sys.executable, str(SCRIPTS / "sync_live_catalog.py")])
