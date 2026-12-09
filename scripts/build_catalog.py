@@ -347,6 +347,31 @@ def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
             "desc": "3-piece Matte Black PLA Gamer Command Pack: Dual Controller Vertical Tower (BLK-CTRL-13), Under-Desk Headphone Hook (BLK-HEAD-02), and 4-Piece Hex-Bevel Coaster Set (BLK-COAST-25). Save ~10% with instant Stripe Checkout.",
             "note": "Save ~10% vs single items · Ready-to-ship battlestation kit",
         },
+        "BUNDLE-FIDGET-MEGA6": {
+            "category": "Viral Fidgets & Puzzles",
+            "desc": "6-Piece Viral Fidget Gift Box in Matte Black PLA: Vortex Spiral Cone (BLK-VORTEX-01), Twisted Pyramid (BLK-PYRAMID-02), Helical Ring Core (BLK-TORUS-05), 4-Ring Gimbal Gyro (BLK-GYRO-07), Planetary Gear Coaster (BLK-HERRCOAST-28) & Flexi Axolotl (BLK-FLEX-AXOL). Save ~19% + stack XMAS20.",
+            "note": "Save ~19% vs single items · Ultimate holiday fidget box",
+        },
+        "BUNDLE-KITCHEN-BARISTA": {
+            "category": "Home, Kitchen & Battery",
+            "desc": "3-Piece Coffee & Kitchen Organizer Set in Matte Black PLA: 3-Lane Coffee Pod Gravity Organizer (BLK-COFFEE-30), 4-Pack Pantry Pour-Spout Nozzles (BLK-POURSPOUT) & 6-Pack Serrated Bag Clips (BLK-BAGCLIPS). Save ~17% + stack XMAS20.",
+            "note": "Save ~17% vs single items · Kitchen & barista gift set",
+        },
+        "BUNDLE-PLANTER-TRIO": {
+            "category": "Planters, Decor & Craft",
+            "desc": "3-Piece Architectural Planter Trio in Matte Black PLA: Self-Watering Ribbed Planter Pot (BLK-SW-PLANTER), 120mm Tall Cylinder Planter (BLK-SUCC-FLUT) & 76mm Desktop Mini Planter (BLK-MINI-POT). Save ~16% + stack XMAS20.",
+            "note": "Save ~16% vs single items · Architectural planter gift trio",
+        },
+        "BUNDLE-SKADIS-STUDIO": {
+            "category": "Skadis & Printer Upgrades",
+            "desc": "4-Piece IKEA Skadis Creator Wall Organizer Bundle in Matte Black PLA: Deep Tilted Cup (BLK-SKD-CUP), 160mm Floating Shelf (BLK-SKD-SHELF), 5-Peg Rail (BLK-SKD-HOOK5) & Over-Ear Headset Saddle (BLK-SKD-HEAD). Save ~16% + stack XMAS20.",
+            "note": "Save ~16% vs single items · Complete Skadis creator pegboard kit",
+        },
+        "BUNDLE-GRIDFINITY-PRO": {
+            "category": "Gridfinity Modular Systems",
+            "desc": "4-Piece Gridfinity Workstation Bundle in Matte Black PLA: 4x4 Drawer Matrix Baseplate (BLK-GF-BP4X4), 1x2x4 Curved Scoop Bin (BLK-GF-1X2X4), 2x2x4 Quad-Cell Organizer (BLK-GF-2X2X4) & 25-Socket Hex Bit Block (BLK-GF-HEX25). Save ~17% + stack XMAS20.",
+            "note": "Save ~17% vs single items · Maker & workshop Gridfinity starter box",
+        },
     }
     for b in bundles_raw:
         bsku = str(b.get("id") or "").strip()
