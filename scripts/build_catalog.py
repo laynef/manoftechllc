@@ -790,6 +790,11 @@ def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
             "title": p["name"],
             "category": p["category"],
             "filament": p["filament"],
+            "filamentKey": p.get("filament_key", ""),
+            "designFamily": p.get("design_family", ""),
+            "familyBaseName": p.get("family_base_name", p["name"]),
+            "priorityRank": int(p.get("priority_rank") or 99999),
+            "salesPriorityScore": float(p.get("sales_priority_score") or 0.0),
             "phase": p["phase"],
             "availableNow": bool(p["available_now"]),
             "priceUsd": float(p["retail_price"]),
@@ -889,13 +894,14 @@ def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
         "links": [{"label": "Add 2-3 Day Priority Rush ($9.95)", "url": PRIORITY_RUSH_STRIPE_URL, "type": "stripe"}],
     })
 
-    # Prioritize Gift Bundles, Stripe Instant-Checkout Bestsellers, Digital STL Packs, Holiday SKUs, then Stock
+    # Prioritize Gift Bundles, Digital STL Packs, Live Stripe Checkout links, then strict top-selling Priority Rank -> lowest
     out.sort(key=lambda x: (
         not bool(x.get("isBundle")),
         not bool(x.get("isDigital")),
         not bool(x.get("stripeUrl")),
-        not any(w in (x["title"] + " " + x["sku"]).lower() for w in ("xmas", "holiday", "snow", "3in1", "nasa", "castle", "flex", "vortex", "mazebox", "cryptex")),
+        int(x.get("priorityRank") or 99999),
         not bool(x.get("availableNow")),
+        str(x.get("sku") or ""),
     ))
     return out
 

@@ -760,6 +760,7 @@ def render_priority_rush_gallery() -> list[str]:
 
 
 def build_all_print_galleries(products: list[dict[str, Any]]) -> dict[str, list[str]]:
+    local_ai_studio.ensure_ai_scenes([{"id": f"print-{p['sku'].lower()}", **p} for p in products])
     workers = min(4, max(2, (os.cpu_count() or 4) // 2))
     galleries: dict[str, list[str]] = {}
     try:

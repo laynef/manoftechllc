@@ -94,7 +94,13 @@ def _write_redirect_page(slug: str, target_url: str, title: str, *, asin: str = 
     return f"{DOMAIN}/go/{slug}/"
 
 
-def _build_product_detail_html(item: dict, link_record: dict, page_shell: Callable[..., str], catalog_updated_at: str = "") -> str:
+def _build_product_detail_html(
+    item: dict,
+    link_record: dict,
+    page_shell: Callable[..., str],
+    catalog_updated_at: str = "",
+    family_variants: list[dict] | None = None,
+) -> str:
     pid = item["id"]
     title = item["title"]
     esc_title = html.escape(title)
@@ -304,6 +310,19 @@ def _build_product_detail_html(item: dict, link_record: dict, page_shell: Callab
           <p class="card-price" id="product-price-box">{html.escape(price_disp)}</p>
           <p>{html.escape(desc)}</p>
 
+          {"".join([
+              '<div class="variant-pills" style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-block:0.75rem 0.25rem;" aria-label="Material Options">'
+              + "".join(
+                  f'<a class="btn {"btn-primary" if v["id"] == pid else "btn-secondary"}" '
+                  f'href="../../p/{html.escape(v["id"], quote=True)}/">'
+                  f'{html.escape(str(v.get("filament") or v.get("sku") or ""))} · ${float(v.get("priceUsd") or 0):.2f}'
+                  f'{" (Active Now)" if v.get("filamentKey") == "white_pla" else ""}'
+                  f'</a>'
+                  for v in (family_variants or [])
+              )
+              + '</div>'
+          ]) if len(family_variants or []) > 1 else ""}
+
           <div class="hero-actions" style="margin-block: 1rem;">
             {''.join(action_buttons)}
             <a class="btn btn-secondary" href="../../markets/">All Market Links</a>
@@ -436,6 +455,14 @@ def generate_all_routes(catalog: dict, page_shell: Callable[..., str]) -> None:
         *catalog.get("books", []),
         *catalog.get("prints", []),
     ]
+    mat_order = {"white_pla": 0, "black_pla": 1, "pa612_cf": 2, "clear_pla": 3}
+    variants_by_family: dict[str, list[dict]] = {}
+    for p_it in catalog.get("prints", []):
+        fam = str(p_it.get("designFamily") or "").strip()
+        if fam and not p_it.get("isBundle") and not p_it.get("isDigital"):
+            variants_by_family.setdefault(fam, []).append(p_it)
+    for fam_list in variants_by_family.values():
+        fam_list.sort(key=lambda x: mat_order.get(str(x.get("filamentKey") or ""), 9))
 
     link_records: list[dict] = []
     used_redirect_slugs: set[str] = set()
@@ -528,7 +555,11 @@ def generate_all_routes(catalog: dict, page_shell: Callable[..., str]) -> None:
         # Product detail page /p/<id>/index.html
         p_dir = p_root / pid
         p_dir.mkdir(parents=True, exist_ok=True)
-        (p_dir / "index.html").write_text(_build_product_detail_html(item, rec, page_shell, str(catalog.get("updatedAt") or "")), encoding="utf-8")
+        fam_vars = variants_by_family.get(str(item.get("designFamily") or ""), [])
+        (p_dir / "index.html").write_text(
+            _build_product_detail_html(item, rec, page_shell, str(catalog.get("updatedAt") or ""), fam_vars),
+            encoding="utf-8",
+        )
         sitemap_urls.append((f"{DOMAIN}/p/{pid}/", "0.8"))
 
     # Branded flagship campaign redirects
