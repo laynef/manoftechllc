@@ -23,6 +23,18 @@ ASSETS_AI_CACHE = ROOT / "assets" / ".ai_scenes"
 ASSETS_AI_CACHE.mkdir(parents=True, exist_ok=True)
 
 
+def atomic_save_webp(img: Image.Image, target: Path, *, quality: int = 86, method: int = 4) -> None:
+    """Save WebP into a same-directory PID-scoped temp file and atomically rename into place."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_name(f".{target.stem}.{os.getpid()}.tmp.webp")
+    try:
+        img.save(tmp, "WEBP", quality=quality, method=method)
+        os.replace(tmp, target)
+    except Exception:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
 def load_font(size: int, *, bold: bool = False, mono: bool = False, unicode_safe: bool = False) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     if mono:
         cands = ["/System/Library/Fonts/SFNSMono.ttf", "/System/Library/Fonts/Menlo.ttc"]
@@ -295,9 +307,7 @@ def ensure_ai_scenes(items: Iterable[dict], *, force: bool = False) -> dict[str,
         ).images[0]
         if device == "mps":
             torch.mps.synchronize()
-        tmp = out.with_suffix(".tmp.webp")
-        img.save(tmp, "WEBP", quality=88)
-        tmp.replace(out)
+        atomic_save_webp(img, out, quality=88, method=4)
         if idx % 25 == 0 or idx == len(todo):
             rate = idx / max(time.time() - t_start, 0.1)
             eta_s = (len(todo) - idx) / max(rate, 0.05)
@@ -432,8 +442,7 @@ def render_book_3d_scene(
     badge = f"{item.get('platform', 'Digital Edition').upper()} · {item.get('languageLabel', 'Global').upper()}"[:42]
     pill_text(dr_c, (32, 32), badge, load_font(16, bold=True, mono=True), (15, 23, 42, 215))
 
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    comp.save(out_path, "WEBP", quality=86, method=4)
+    atomic_save_webp(comp, out_path, quality=86, method=4)
     return out_path.relative_to(ROOT).as_posix()
 
 
@@ -474,6 +483,5 @@ def render_software_device_scene(
         short_name = short_name[:34].rsplit(" ", 1)[0]
     pill_text(dr_c, (32, 32), f"{short_name} · {plat}".upper(), load_font(16, bold=True, mono=True), (15, 23, 42, 224))
 
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    comp.save(out_path, "WEBP", quality=86, method=4)
+    atomic_save_webp(comp, out_path, quality=86, method=4)
     return out_path.relative_to(ROOT).as_posix()

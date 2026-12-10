@@ -76,7 +76,7 @@ def _save_webp_img(img: Image.Image, dst: Path, *, max_w: int = 1040, max_h: int
     else:
         im = img.convert("RGB")
     im.thumbnail((max_w, max_h), Image.Resampling.LANCZOS)
-    im.save(dst, "WEBP", quality=quality, method=6)
+    local_ai_studio.atomic_save_webp(im, dst, quality=quality, method=6)
     return _rel(dst)
 
 

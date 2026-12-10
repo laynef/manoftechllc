@@ -80,7 +80,7 @@ def save_webp(src: Path, out: Path, max_dim: tuple[int, int] = (960, 960), quali
         with Image.open(src) as im:
             rgb = im.convert("RGB") if im.mode in ("P", "LA", "CMYK") else (im.convert("RGBA") if im.mode != "RGBA" and "transparency" in im.info else im)
             rgb.thumbnail(max_dim, Image.Resampling.LANCZOS)
-            rgb.save(out, "WEBP", quality=quality, method=4)
+            local_ai_studio.atomic_save_webp(rgb, out, quality=quality, method=4)
     return out.resolve().relative_to(ROOT).as_posix()
 
 
@@ -250,7 +250,7 @@ def render_showcase_card(
             cy += 34
 
     draw.text((90, H - 84), "MAN OF TECH LLC  ·  manoftechllc.com", font=f_foot, fill=foot_col)
-    img.save(out, "WEBP", quality=86, method=4)
+    local_ai_studio.atomic_save_webp(img, out, quality=86, method=4)
     return out.resolve().relative_to(ROOT).as_posix()
 
 

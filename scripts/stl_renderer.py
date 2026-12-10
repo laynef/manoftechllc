@@ -466,7 +466,7 @@ def _render_single_sku_worker(prod: dict[str, Any]) -> tuple[str, list[str]]:
             s1, _ = local_ai_studio.composite_grounded(studio_bg, cut_hero, bbox_hero, ground_y=710, scale_w=0.64, scale_h=0.58, shadow_strength=0.45)
             dr1 = ImageDraw.Draw(s1, "RGBA")
             local_ai_studio.pill_text(dr1, (26, 26), sku, local_ai_studio.load_font(14, bold=True, mono=True), (226, 232, 240, 230), (30, 41, 59, 255), pad_x=14, pad_y=7, radius=10)
-            s1.save(base_webp, "WEBP", quality=86, method=4)
+            local_ai_studio.atomic_save_webp(s1, base_webp, quality=86, method=4)
 
         if not life_webp.exists() or life_webp.stat().st_size < 2000 or src_mtime > life_webp.stat().st_mtime:
             ai_bg = local_ai_studio.get_scene_image({"id": f"print-{sku.lower()}", **prod})
@@ -474,19 +474,19 @@ def _render_single_sku_worker(prod: dict[str, Any]) -> tuple[str, list[str]]:
             s2, _ = local_ai_studio.composite_grounded(ai_bg, cut_life, bbox_life, ground_y=712, scale_w=0.45, scale_h=0.44, shadow_strength=0.64)
             dr2 = ImageDraw.Draw(s2, "RGBA")
             local_ai_studio.pill_text(dr2, (32, 32), f"{sku} · {prod.get('filament', 'Black PLA').upper()}", local_ai_studio.load_font(16, bold=True, mono=True), (15, 23, 42, 220))
-            s2.save(life_webp, "WEBP", quality=86, method=4)
+            local_ai_studio.atomic_save_webp(s2, life_webp, quality=86, method=4)
 
         if not meas_webp.exists() or meas_webp.stat().st_size < 2000 or stl_path.stat().st_mtime > meas_webp.stat().st_mtime:
-            _render_measurements_card(tris, fn_unit, vnorms, prod, mesh_rgb).save(meas_webp, "WEBP", quality=86, method=4)
+            local_ai_studio.atomic_save_webp(_render_measurements_card(tris, fn_unit, vnorms, prod, mesh_rgb), meas_webp, quality=86, method=4)
 
         if not feat_webp.exists() or feat_webp.stat().st_size < 2000 or stl_path.stat().st_mtime > feat_webp.stat().st_mtime:
-            _render_features_card(tris, fn_unit, vnorms, prod, mesh_rgb).save(feat_webp, "WEBP", quality=86, method=4)
+            local_ai_studio.atomic_save_webp(_render_features_card(tris, fn_unit, vnorms, prod, mesh_rgb), feat_webp, quality=86, method=4)
 
         if not promo_webp.exists() or promo_webp.stat().st_size < 2000 or stl_path.stat().st_mtime > promo_webp.stat().st_mtime:
-            _render_promo_card(cut_hero, bbox_hero, prod, has_stripe=has_stripe).save(promo_webp, "WEBP", quality=86, method=4)
+            local_ai_studio.atomic_save_webp(_render_promo_card(cut_hero, bbox_hero, prod, has_stripe=has_stripe), promo_webp, quality=86, method=4)
 
         if not spec_webp.exists() or spec_webp.stat().st_size < 2000 or stl_path.stat().st_mtime > spec_webp.stat().st_mtime:
-            _render_spec_card(tris, fn_unit, vnorms, prod, mesh_rgb, bg_rgb, accent_rgb).save(spec_webp, "WEBP", quality=86, method=4)
+            local_ai_studio.atomic_save_webp(_render_spec_card(tris, fn_unit, vnorms, prod, mesh_rgb, bg_rgb, accent_rgb), spec_webp, quality=86, method=4)
 
     gallery = [p.relative_to(ROOT).as_posix() for p in all_targets if p.exists()]
     return sku, gallery
@@ -554,7 +554,7 @@ def render_collection_gallery(
                     cname = (pinfo.get("name") or pinfo.get("title") or csku)[:40]
                     dr.rectangle((x0, y0 + th - 34, x0 + tw, y0 + th), fill=(17, 24, 39))
                     dr.text((x0 + 12, y0 + th - 26), f"{csku}: {cname}", font=local_ai_studio.load_font(14, bold=True, mono=True), fill=(226, 232, 240))
-        canvas.save(hero_out, "WEBP", quality=86, method=4)
+        local_ai_studio.atomic_save_webp(canvas, hero_out, quality=86, method=4)
     results.append(hero_out.relative_to(ROOT).as_posix())
 
     # 2. Local sd-turbo Multi-Piece Realistic Bundle Scene
@@ -581,7 +581,7 @@ def render_collection_gallery(
         dr_l = ImageDraw.Draw(base, "RGBA")
         tag_lbl = f"{collection_sku} · {len(valid_skus)}-MODEL {'DIGITAL STL PACK' if is_digital else 'GIFT BUNDLE'}"
         local_ai_studio.pill_text(dr_l, (32, 32), tag_lbl, local_ai_studio.load_font(16, bold=True, mono=True), (15, 23, 42, 220))
-        base.save(life_out, "WEBP", quality=86, method=4)
+        local_ai_studio.atomic_save_webp(base, life_out, quality=86, method=4)
     results.append(life_out.relative_to(ROOT).as_posix())
 
     # 3. Bundle Savings & XMAS20 Value Breakdown Card
@@ -615,7 +615,7 @@ def render_collection_gallery(
         foot = "24/7 INSTANT DIGITAL ZIP (.STL + .3MF)  ·  MAN OF TECH LLC" if is_digital else "SHIPS TOGETHER IN 1 GIFT BOX · FREE US SHIPPING · $9.95 2-3 DAY RUSH"
         dr.rounded_rectangle((72, 744, W - 72, 818), radius=14, fill=(15, 118, 110, 255))
         dr.text((100, 770), foot, font=local_ai_studio.load_font(16, bold=True, mono=True), fill=(255, 255, 255, 255))
-        vc.save(val_out, "WEBP", quality=86, method=4)
+        local_ai_studio.atomic_save_webp(vc, val_out, quality=86, method=4)
     results.append(val_out.relative_to(ROOT).as_posix())
 
     # 4. Complete Engineering & Packing Spec Sheet
@@ -640,7 +640,7 @@ def render_collection_gallery(
             dr.text((76, cy + 20), k, font=local_ai_studio.load_font(14, bold=True, mono=True), fill=(29, 78, 216, 255))
             dr.text((76, cy + 52), v[:84], font=local_ai_studio.load_font(22, bold=True), fill=(15, 23, 42, 255))
             cy += 144
-        sc.save(sp_out, "WEBP", quality=86, method=4)
+        local_ai_studio.atomic_save_webp(sc, sp_out, quality=86, method=4)
     results.append(sp_out.relative_to(ROOT).as_posix())
 
     # 5..N Dedicated per-piece high-res studio tiles scoped ONLY to this collection filename
@@ -660,7 +660,7 @@ def render_collection_gallery(
                     cname = (pinfo.get("name") or pinfo.get("title") or csku)[:56]
                     role_lbl = "Pack Model" if is_digital else "Bundle Piece"
                     dr.text((36, H - 48), f"{role_lbl} {idx}/{len(valid_skus[:6])} ({collection_sku}): {csku} · {cname}", font=local_ai_studio.load_font(17, bold=True, mono=True), fill=(248, 250, 252))
-                    bg.save(out_piece, "WEBP", quality=86, method=4)
+                    local_ai_studio.atomic_save_webp(bg, out_piece, quality=86, method=4)
         if out_piece.exists():
             results.append(out_piece.relative_to(ROOT).as_posix())
 
@@ -694,7 +694,7 @@ def render_priority_rush_gallery() -> list[str]:
         ]):
             dr.text((112, 410 + idx_b * 54), line, font=local_ai_studio.load_font(23, bold=True), fill=(241, 245, 249, 255))
         dr.text((108, H - 172), "manoftechllc.com/go/rush-shipping/ · $9.95 Flat Add-On", font=local_ai_studio.load_font(18, bold=True, mono=True), fill=(134, 239, 172, 255))
-        bg.save(p1, "WEBP", quality=86, method=4)
+        local_ai_studio.atomic_save_webp(bg, p1, quality=86, method=4)
 
     specs = [
         (
@@ -754,7 +754,7 @@ def render_priority_rush_gallery() -> list[str]:
                 y += 56
             dr.rounded_rectangle((88, H - 134, W - 88, H - 72), radius=12, fill=(30, 41, 59, 255))
             dr.text((112, H - 114), foot, font=local_ai_studio.load_font(18, bold=True, mono=True), fill=(125, 211, 252, 255))
-            img.save(p, "WEBP", quality=86, method=4)
+            local_ai_studio.atomic_save_webp(img, p, quality=86, method=4)
         out_paths.append(p.relative_to(ROOT).as_posix())
     return out_paths
 

@@ -170,7 +170,9 @@
   <url><loc>https://manoftechllc.com/p/print-dig-robotics-eoat/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-dig-arch-pro/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-dig-mega-vault-pro/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-dig-pa612cf-pro/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-xmas-06/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-grip-36/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-vortex-01/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-minicon-04/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-flex-rex/</loc><priority>0.8</priority></url>
@@ -191,25 +193,35 @@
   <url><loc>https://manoftechllc.com/p/print-blk-apl-3in1/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-castle-tow/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-snow-6pk/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-nasa-wrch/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-ind-finray/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-ind-finray/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-ship-priority-xmas/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-cable-01/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-head-02/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-desk-03/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-grid-04/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-wave-05/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-cam-10/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-skad-11/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-laptop-12/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-ctrl-13/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-vase-14/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-drawer-15/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-cup-16/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-spice-17/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-door-18/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-hose-22/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-auto-23/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-battery-24/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-coast-25/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-deck-26/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-tablet-27/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-entry-28/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-media-29/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-coffee-30/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-hook-34/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-bitrack-35/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-cbl-045/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-gf-104/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-bin-109/</loc><priority>0.8</priority></url>
@@ -372,15 +384,42 @@
   <url><loc>https://manoftechllc.com/p/print-blk-succ-flut/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-mini-pot/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-drip-lg/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-garmin-mnt/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-shopvac-ad/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-ext-2020/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-helmet-hk/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-solder-pro/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-gf-socket/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-gf-wrench/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-calip-stan/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-seatgap-cr/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-dutch-lid/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-milw-drill/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-skd-wrench/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-hose-nozl/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-gopro-arm/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-af-jig/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-af-stator/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-af-hub/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-af-rotor/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-af-kit/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-af-hub/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-auto-clips/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-auto-pod/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-auto-bezel/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-auto-pod/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-auto-intake/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-auto-brake/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-auto-gear/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-auto-loom/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-ind-convey/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-ind-vac/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-ind-collar/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-ind-star8/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-ind-vac8/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-ind-sensor/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-ind-drone/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-ind-marine/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-arch-adu/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-arch-hill/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-arch-prep/</loc><priority>0.8</priority></url>
@@ -390,12 +429,20 @@
   <url><loc>https://manoftechllc.com/p/print-blk-af-vawtbase/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-af-potting/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-af-magjig/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-af-maggen/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-af-revolt/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-af-bearing/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-af-pelton/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-auto-pillar2/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-auto-shift/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-auto-batt/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-auto-cup2/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-auto-loom/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-auto-vstack2/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-auto-pillar2/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-auto-maf/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-auto-diffuser/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-auto-hvac/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-ind-ssg48body/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-ind-parolvac/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-ind-parolpul/</loc><priority>0.8</priority></url>
@@ -405,38 +452,97 @@
   <url><loc>https://manoftechllc.com/p/print-blk-ind-pump/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-ind-hopper/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-ind-capchuck/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-ind-ssg48/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-ind-parol6arm/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-ind-convgusset/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-ind-vorondin/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-uav-dexiland/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-uav-dexipack/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-mar-starlink/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-mar-rvlatch/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-mar-helmbox/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-uav-dexi/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-mar-bimini/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-uav-lidar/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-arch-duplex/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-arch-stair/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-blk-arch-facade/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-grip-36/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-blk-auto-towplt/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-auto-towplt/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-blk-tool-dock2/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-tool-dock2/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-blk-appl-knob4/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-appl-knob4/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-blk-truck-cleat/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-truck-cleat/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-blk-dust-tower/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-dust-tower/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-blk-auto-hrhook/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-auto-hrhook/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-blk-detail-rail/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-detail-rail/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-blk-pwr-cage2/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-pwr-cage2/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-blk-mower-hose/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-mower-hose/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-blk-bike-stem/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-bike-stem/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-auto-clips/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-auto-bezel/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-auto-shift/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-auto-batt/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-auto-cup2/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-auto-vstack2/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-af-jig/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-af-stator/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-af-coilbot/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-af-vawtbase/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-af-potting/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-af-magjig/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-ind-convey/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-ind-vac/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-ind-collar/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-ind-parolvac/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-ind-parolpul/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-ind-ratrigxy/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-ind-dinrack/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-ind-120fan/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-ind-pump/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-ind-hopper/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-ind-capchuck/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-uav-dexipack/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-mar-starlink/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-mar-rvlatch/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-mar-helmbox/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-p1s-poop/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-a1-purge/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-silica-2/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-scrape-6/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-skd-hex/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-skd-shelf/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-skd-hook5/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-skd-plier/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-skd-calip/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-car-gap/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-car-coins/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-car-exp/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-outlet-sh/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-gf-caliper/</loc><priority>0.8</priority></url>
+  <url><loc>https://manoftechllc.com/p/print-cf-gf-driver/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-wht-vortex-w/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-wht-snow-6pk/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-wht-xmas-tr/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-clr-vortex-cr/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-clr-snow-6pk/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-nasa-wrch/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-wht-planter-07/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-clr-lamp-08/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-duo-sign-09/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-cam-10/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-skad-11/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-laptop-12/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-wht-soap-19/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-wht-book-20/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-clr-organ-21/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-hose-22/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-auto-23/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-battery-24/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-wht-moss-31/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-wht-bath-32/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-clr-jewel-33/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-hook-34/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-bitrack-35/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-wht-mush-lamp/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-wht-fox-02/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-wht-cat-03/</loc><priority>0.8</priority></url>
@@ -463,51 +569,9 @@
   <url><loc>https://manoftechllc.com/p/print-clr-whistle-2/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-clr-ring-con/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-clr-tree-ice/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-garmin-mnt/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-shopvac-ad/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-ext-2020/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-helmet-hk/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-solder-pro/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-gf-socket/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-gf-wrench/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-calip-stan/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-seatgap-cr/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-dutch-lid/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-milw-drill/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-skd-wrench/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-hose-nozl/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-gopro-arm/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-af-rotor/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-af-kit/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-af-hub/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-auto-pod/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-auto-intake/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-auto-brake/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-auto-gear/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-auto-loom/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-ind-star8/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-ind-vac8/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-ind-sensor/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-ind-drone/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-ind-marine/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-wht-arch-adu/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-wht-arch-hill/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-wht-arch-multi/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-af-maggen/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-af-revolt/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-af-bearing/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-af-pelton/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-auto-pillar2/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-auto-maf/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-auto-diffuser/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-auto-hvac/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-ind-ssg48/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-ind-parol6arm/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-ind-convgusset/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-ind-vorondin/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-uav-dexi/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-mar-bimini/</loc><priority>0.8</priority></url>
-  <url><loc>https://manoftechllc.com/p/print-cf-uav-lidar/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-wht-arch-duplex/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-wht-arch-pavilion/</loc><priority>0.8</priority></url>
   <url><loc>https://manoftechllc.com/p/print-wht-arch-master/</loc><priority>0.8</priority></url>
