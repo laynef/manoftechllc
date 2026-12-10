@@ -1,4 +1,5 @@
 import { initLocaleControls, initResponsiveNavbar } from "./i18n.js?v=3";
+import { initGlobalLinkTracking, trackEvent, trackSearch } from "./analytics.js?v=4";
 
 export async function initMarketsDirectory(rootPrefix = "") {
   initResponsiveNavbar();
@@ -29,6 +30,7 @@ export async function initMarketsDirectory(rootPrefix = "") {
     for (const r of filtered.slice(0, 120)) {
       const card = document.createElement("article");
       card.className = "info-card link-dir-card";
+      card.dataset.itemId = r.id || "";
 
       const head = document.createElement("div");
       head.className = "link-dir-head";
@@ -159,16 +161,27 @@ export async function initMarketsDirectory(rootPrefix = "") {
   document.addEventListener("visibilitychange", onResume);
   window.addEventListener("focus", onResume);
 
+  let searchTimer = null;
   if (searchEl) {
     searchEl.addEventListener("input", () => {
       state.query = searchEl.value;
       render();
+      window.clearTimeout(searchTimer);
+      searchTimer = window.setTimeout(() => {
+        trackSearch(state.query, records.length, "markets");
+      }, 750);
     });
   }
   if (divEl) {
     divEl.addEventListener("change", () => {
       state.division = divEl.value;
       render();
+      trackEvent("filter_markets", { division: state.division || "all" });
     });
   }
+  initGlobalLinkTracking((anchor) => {
+    const holder = anchor.closest("[data-item-id]");
+    const id = holder?.getAttribute("data-item-id") || "";
+    return id ? records.find((r) => r.id === id) || { id } : null;
+  });
 }

@@ -7,6 +7,14 @@ import {
   t,
 } from "./i18n.js?v=3";
 import { createSlideGallery, createVisualGrid, resolveGallery } from "./gallery.js?v=3";
+import {
+  initGlobalLinkTracking,
+  trackAddToCart,
+  trackBeginCheckout,
+  trackEvent,
+  trackSearch,
+  trackViewItem,
+} from "./analytics.js?v=4";
 
 const PAGE_SIZE = 36;
 const LIVE_CACHE_KEY = "mot_live_feed_v3";
@@ -529,6 +537,8 @@ export async function initStorefront(rootPrefix = "") {
 
   const openDetailModal = (item, startIndex = 0) => {
     if (!detailDialog) return;
+    detailDialog.dataset.itemId = item.id || "";
+    trackViewItem(item);
     const titleEl = document.getElementById("detail-title");
     const bodyEl = document.getElementById("detail-body");
     const actionsEl = document.getElementById("detail-actions");
@@ -682,6 +692,7 @@ export async function initStorefront(rootPrefix = "") {
     for (const item of visible) {
       const card = document.createElement("article");
       card.className = "card";
+      card.dataset.itemId = item.id || "";
 
       const galleryCtrl = createSlideGallery(item, {
         rootPrefix,
@@ -843,6 +854,7 @@ export async function initStorefront(rootPrefix = "") {
         cartBtnMini.addEventListener("click", () => {
           state.cart[item.sku] = (state.cart[item.sku] || 0) + 1;
           updateCartCount();
+          trackAddToCart(item, 1);
         });
         footer.append(cartBtnMini);
       } else if (item.division === "prints") {
@@ -853,6 +865,7 @@ export async function initStorefront(rootPrefix = "") {
         orderBtn.addEventListener("click", () => {
           state.cart[item.sku] = (state.cart[item.sku] || 0) + 1;
           updateCartCount();
+          trackAddToCart(item, 1);
           openCartModal();
         });
         footer.append(orderBtn);
@@ -1033,6 +1046,7 @@ export async function initStorefront(rootPrefix = "") {
     copyXmasBtn.addEventListener("click", async () => {
       const code = copyXmasBtn.getAttribute("data-promo") || getSeasonalPromo().code;
       const defaultLabel = getSeasonalPromo().buttonLabel;
+      trackEvent("select_promotion", { promotion_name: "Seasonal Storefront Offer", creative_name: code });
       try {
         await navigator.clipboard?.writeText(code);
         copyXmasBtn.textContent = `Copied ${code} — Paste at Checkout!`;
@@ -1043,11 +1057,16 @@ export async function initStorefront(rootPrefix = "") {
     });
   }
 
+  let searchTimer = null;
   if (searchInput) {
     searchInput.addEventListener("input", () => {
       state.query = searchInput.value;
       state.shownLimit = PAGE_SIZE;
       renderCatalog();
+      window.clearTimeout(searchTimer);
+      searchTimer = window.setTimeout(() => {
+        trackSearch(state.query, filteredItems().length, state.division || "all");
+      }, 750);
     });
   }
   if (catSelect) {
@@ -1104,6 +1123,12 @@ export async function initStorefront(rootPrefix = "") {
         "",
         `Notes: ${fd.get("notes") || "None"}`,
       ].join("\n");
+      trackEvent("generate_lead", {
+        form_id: "order-inquiry-form",
+        sku_count: entries.length,
+        skus: entries.map(([sku, qty]) => `${sku}:${qty}`).join(",").slice(0, 100),
+      });
+      trackBeginCheckout(null, "3D Print Quote Email", "mailto:laynefaler@gmail.com");
       window.location.href = `mailto:laynefaler@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     });
   }
@@ -1116,6 +1141,12 @@ export async function initStorefront(rootPrefix = "") {
   if (initGift && giftChips.some((c) => c.dataset.gift === initGift)) {
     setGiftFilter(initGift);
   }
+
+  initGlobalLinkTracking((anchor) => {
+    const holder = anchor.closest("[data-item-id]");
+    const id = holder?.getAttribute("data-item-id") || "";
+    return id ? allItems().find((x) => x.id === id) || { id } : null;
+  });
 
   await loadCatalog()
     .then(() => {

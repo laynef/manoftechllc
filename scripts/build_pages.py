@@ -10,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG_PATH = ROOT / "data" / "catalog.json"
 ASSET_VERSION = "20261209"
+GA_MEASUREMENT_ID = "G-W7C7J6R4MB"
 
 
 def page_shell(
@@ -47,6 +48,13 @@ def page_shell(
   <meta property="og:description" content="{description}">
   <meta property="og:url" content="https://manoftechllc.com{canonical}">
   {extra_head}
+  <script async src="https://www.googletagmanager.com/gtag/js?id={GA_MEASUREMENT_ID}"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){{dataLayer.push(arguments);}}
+    gtag('js', new Date());
+    gtag('config', '{GA_MEASUREMENT_ID}');
+  </script>
   <link rel="stylesheet" href="{prefix}css/styles.css?v={v}">
 </head>
 <body>
@@ -431,14 +439,14 @@ def build_privacy(prefix: str) -> str:
     body = f"""
   <main id="main-content" class="wrap" tabindex="-1">
     <article class="legal-doc">
-      <span class="eyebrow">Legal · Last Updated December 8, 2026</span>
+      <span class="eyebrow">Legal · Last Updated December 10, 2026</span>
       <h1 data-i18n="privacyTitle">Privacy Policy</h1>
       <p>
         This Privacy Policy explains how <strong>Man Of Tech LLC</strong> (owned and operated by Layne Faler, doing business as <strong>Man Of Tech LLC</strong>, <strong>Local Keep AI</strong>, <strong>A Follower of Christ</strong>, and <strong>ForgeLayer Studio</strong>; website <a href="https://manoftechllc.com">https://manoftechllc.com</a>) collects, uses, discloses, and safeguards personal information across our websites, desktop/mobile apps, browser extensions, digital publications, and physical 3D-printed product orders.
       </p>
 
       <div class="notice">
-        <strong>Summary:</strong> We collect only the information needed to fulfill orders, operate software features, and answer support requests. We <strong>never sell personal data</strong>, never store raw payment card numbers on our servers, and use zero third-party ad-tracking cookies on <code>manoftechllc.com</code>.
+        <strong>Summary:</strong> We collect only the information needed to fulfill orders, operate software features, understand aggregate site traffic, and answer support requests. We <strong>never sell personal data</strong>, never store raw payment card numbers on our servers, and never sell personal browsing profiles to third-party ad brokers.
       </div>
 
       <section>
@@ -453,6 +461,7 @@ def build_privacy(prefix: str) -> str:
         <h3>Information Processed Locally or Automatically</h3>
         <ul>
           <li><strong>Browser &amp; Local Preferences:</strong> On <code>manoftechllc.com</code>, your selected language and country code are read from standard browser headers/settings (<code>navigator.languages</code>, timezone) and saved in browser <code>localStorage</code> solely to display your preferred region and currency estimate.</li>
+          <li><strong>First-Party Site Analytics (Google Analytics 4):</strong> <code>manoftechllc.com</code> uses Google Analytics 4 (Measurement ID <code>{GA_MEASUREMENT_ID}</code>, property managed by Layne Faler / Man Of Tech LLC) with standard measurement cookies (<code>_ga</code>, <code>_ga_*</code>) to understand aggregate page views, catalog searches, and outbound store link engagement. We do not use this data for third-party ad-network data sales, and you can disable analytics cookies in your browser settings or via the <a href="https://tools.google.com/dlpage/gaoptout" target="_blank" rel="noopener">Google Analytics Opt-out Browser Add-on</a>.</li>
           <li><strong>Local-First Software &amp; Extensions:</strong> <em>Local Keep AI</em> local/offline models, <em>Hired Always</em> job autofill data, and <em>AnswerMate Pro</em> local state operate primarily on your own device. When you explicitly invoke cloud inference or sync features inside an app, prompts and account tokens are sent only to the provider you selected.</li>
           <li><strong>Static Web Hosting Logs:</strong> GitHub Pages (our static CDN provider) processes standard HTTP request metadata (IP address, user agent, timestamp) transiently for security, DDoS protection, and delivery.</li>
         </ul>

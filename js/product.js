@@ -5,6 +5,7 @@ import {
   localizeProductUrl,
 } from "./i18n.js?v=3";
 import { createSlideGallery, createVisualGrid } from "./gallery.js?v=3";
+import { initGlobalLinkTracking, trackEvent, trackViewItem } from "./analytics.js?v=4";
 
 export function initProductPage(productId, rootPrefix = "../../") {
   initResponsiveNavbar();
@@ -155,6 +156,7 @@ export function initProductPage(productId, rootPrefix = "../../") {
       try {
         await navigator.clipboard.writeText(target);
         btn.textContent = "Copied!";
+        trackEvent("copy_market_url", { target_url: target, item_id: itemData?.sku || itemData?.id || productId });
         setTimeout(() => { btn.textContent = orig; }, 1600);
       } catch {
         window.prompt("Copy URL:", target);
@@ -162,5 +164,9 @@ export function initProductPage(productId, rootPrefix = "../../") {
     });
   });
 
-  if (itemData) updateLocalizedView(stateLocale);
+  if (itemData) {
+    updateLocalizedView(stateLocale);
+    trackViewItem(itemData);
+  }
+  initGlobalLinkTracking(() => itemData);
 }

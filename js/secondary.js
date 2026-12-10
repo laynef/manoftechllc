@@ -1,4 +1,5 @@
 import { getCountryName, initLocaleControls, initResponsiveNavbar } from "./i18n.js?v=3";
+import { trackEvent } from "./analytics.js?v=4";
 
 export function initSecondaryPage() {
   initResponsiveNavbar();
@@ -32,6 +33,11 @@ export function initSecondaryPage() {
         "Message:",
         String(fd.get("message") || ""),
       ].join("\n");
+      trackEvent("generate_lead", {
+        form_id: "support-form",
+        product_name: String(fd.get("product") || ""),
+        support_topic: String(fd.get("topic") || ""),
+      });
       window.location.href = `mailto:laynefaler@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     });
   }
