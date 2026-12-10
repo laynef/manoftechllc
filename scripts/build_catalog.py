@@ -624,6 +624,26 @@ def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
             "desc": "4-Piece Gridfinity Workstation Bundle in Matte Black PLA: 4x4 Drawer Matrix Baseplate (BLK-GF-BP4X4), 1x2x4 Curved Scoop Bin (BLK-GF-1X2X4), 2x2x4 Quad-Cell Organizer (BLK-GF-2X2X4) & 25-Socket Hex Bit Block (BLK-GF-HEX25). Save ~17% + stack XMAS20.",
             "note": "Save ~17% vs single items · Maker & workshop Gridfinity starter box",
         },
+        "BUNDLE-PRO-AXIAL": {
+            "category": "Axial-Flux & Energy Hardware",
+            "desc": "Save 11%: 3-Piece Matte Black PLA Axial-Flux Mechanical Prototyping Kit: 12-Slot Coil-Winding Jig (BLK-AF-JIG) + 165mm 9-Coil Stator Carrier Frame (BLK-AF-STATOR) + 3-Blade Wind Hub & Spinner Cone (BLK-AF-HUB). Unassembled mechanical frames/jigs only; zero magnets or live wiring.",
+            "note": "Save ~11% vs single items · Stack SAVE15 for extra 15% off",
+        },
+        "BUNDLE-PRO-AUTO": {
+            "category": "Classic Auto & Restoration NLA Hardware",
+            "desc": "Save 10%: Classic Auto Restomod Dash & Trim 3-Piece Kit in Matte Black PLA: 16-Pc Vintage Door & Sunroof Clip Assortment (BLK-AUTO-CLIPS) + Dual 52mm Angled Gauge Pod (BLK-AUTO-POD) + 1-DIN 4-Toggle Switch & Voltmeter Bezel (BLK-AUTO-BEZEL). Interior test-fitment & restomod prototyping.",
+            "note": "Save ~10% vs single items · Classic 80s–90s cabin restoration hardware",
+        },
+        "BUNDLE-PRO-B2B": {
+            "category": "Industrial B2B, Robotics & Marine Hardware",
+            "desc": "Save 10%: Industrial Automation EOAT & Conveyor Line Recovery 3-Pack: 6-Pack Bottling Guide Rail Brackets (BLK-IND-CONVEY) + ISO 50mm 4-Port Vacuum Gripper Manifold (BLK-IND-VAC) + 4-Pack 25mm Optical Bench Split Pipe Clamps (BLK-IND-COLLAR). Ships ready for cobot & packaging cells.",
+            "note": "Save ~10% vs single items · Rapid factory & robotics prototyping",
+        },
+        "BUNDLE-PRO-ARCH": {
+            "category": "Architectural & Real Estate Massing Models",
+            "desc": "Save 12%: Monochrome Architect Studio Presentation Duo in Matte Black PLA: 1:100 Lift-Off ADU Floorplan Massing Model (BLK-ARCH-ADU) + Stepped Hillside Contour Residence Model (BLK-ARCH-HILL) on display plinths for client & planning reviews.",
+            "note": "Save ~12% vs single items · Request custom Revit/Rhino quotes via storefront",
+        },
     }
     for b in bundles_raw:
         bsku = str(b.get("id") or "").strip()

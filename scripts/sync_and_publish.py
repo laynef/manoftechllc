@@ -7,6 +7,7 @@ import fcntl
 import hashlib
 import json
 import os
+import stat
 import subprocess
 import sys
 import time
@@ -81,6 +82,43 @@ def _semantic_digest(raw_json_text: str) -> str:
 def _head_text(rel_path: str) -> str | None:
     proc = run(["git", "show", f"HEAD:{rel_path}"], check=False)
     return proc.stdout if proc.returncode == 0 else None
+
+
+def _is_dataless(p: Path) -> bool:
+    """Return True if a macOS APFS file is iCloud-evicted (UF_DATALESS) and unsafe for synchronous git reads."""
+    try:
+        st = os.lstat(p)
+        return bool(getattr(st, "st_flags", 0) & getattr(stat, "UF_DATALESS", 0x40000000))
+    except OSError:
+        return False
+
+
+def _collect_stageable_files(paths: list[str]) -> list[str]:
+    """Return non-dataless changed or untracked relative file paths under the requested scopes."""
+    proc = run(["git", "status", "--porcelain", "-z", "-uall", "--", *paths], check=False)
+    if proc.returncode != 0:
+        return paths
+    tokens = proc.stdout.split("\0")
+    out: list[str] = []
+    idx = 0
+    while idx < len(tokens):
+        entry = tokens[idx]
+        idx += 1
+        if len(entry) < 4:
+            continue
+        code = entry[:2]
+        rel = entry[3:]
+        if code[0] in ("R", "C") and idx < len(tokens):
+            orig = tokens[idx]
+            idx += 1
+            if orig:
+                out.append(orig)
+        full = ROOT / rel
+        if _is_dataless(full):
+            print(f"Skipping iCloud-evicted dataless file during staging: {rel}", flush=True)
+            continue
+        out.append(rel)
+    return out
 
 
 def _clear_stale_git_lock(max_age_sec: int = 120) -> None:
@@ -212,7 +250,9 @@ def main() -> int:
         if (ROOT / p).exists() or run(["git", "ls-files", "--", p], check=False).stdout.strip()
     ]
     if existing_or_tracked:
-        run(["git", "add", "-A", "--", *existing_or_tracked])
+        stage_files = _collect_stageable_files(existing_or_tracked)
+        for i in range(0, len(stage_files), 150):
+            run(["git", "add", "-A", "--", *stage_files[i : i + 150]])
     ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%MZ")
     commit = run(["git", "commit", "-m", f"Sync live product catalog ({ts})"], check=False)
     if commit.returncode == 0:
