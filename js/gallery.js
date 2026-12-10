@@ -49,6 +49,10 @@ export function createSlideGallery(
   img.width = large ? 800 : 520;
   img.height = large ? 500 : 390;
   img.loading = large ? "eager" : "lazy";
+  img.decoding = "async";
+  if (large) {
+    img.fetchPriority = "high";
+  }
   img.addEventListener("error", () => {
     if (img.src !== fbImg) img.src = fbImg;
   });
@@ -144,6 +148,31 @@ export function createSlideGallery(
   };
 }
 
+export function getAssetRoleLabel(relPath, idx) {
+  const low = String(relPath || "").toLowerCase();
+  if (idx === 0 || low.includes("-hero.")) return "Studio Main";
+  const roles = [
+    ["-lifestyle.", "Realistic Scene"],
+    ["-measurements.", "Measurements & Blueprint"],
+    ["-features.", "Commercial Features"],
+    ["-promo.", "Holiday Promo (XMAS20)"],
+    ["-formats.", "Formats & Specs"],
+    ["-value.", "Bundle Value"],
+    ["-spec.", "Tech Specs"],
+    ["-specs.", "Bundle Specs"],
+    ["-ecosystem.", "Ecosystem"],
+    ["-quickstart.", "Quick Start"],
+    ["-20.", "Sheet Music"],
+    ["-10.", "Inside Spread"],
+  ];
+  for (const [token, label] of roles) {
+    if (low.includes(token)) return label;
+  }
+  const pieceMatch = low.match(/-piece-(\d+)\./);
+  if (pieceMatch) return `Piece #${pieceMatch[1]}`;
+  return `Gallery Asset ${idx + 1}`;
+}
+
 export function createVisualGrid(item, slides, { rootPrefix = "", onSelectSlide = null, headingTag = "h3" } = {}) {
   const section = document.createElement("section");
   section.className = "visual-grid-section";
@@ -175,7 +204,7 @@ export function createVisualGrid(item, slides, { rootPrefix = "", onSelectSlide 
 
     const cap = document.createElement("figcaption");
     const lbl = document.createElement("span");
-    lbl.textContent = `Image ${idx + 1}`;
+    lbl.textContent = `${idx + 1}. ${getAssetRoleLabel(relPath, idx)}`;
     const dl = document.createElement("a");
     dl.href = `${rootPrefix}${relPath}`;
     dl.target = "_blank";

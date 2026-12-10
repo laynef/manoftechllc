@@ -196,7 +196,7 @@ def _render_measurements_card(
     sku = prod["sku"]
     dr.rectangle((0, 0, W, 86), fill=(15, 23, 42, 255))
     dr.text((40, 18), f"PRECISION DIMENSIONS & TECHNICAL SPECS  ·  {sku}", font=local_ai_studio.load_font(15, bold=True, mono=True), fill=(96, 165, 250, 255))
-    dr.text((40, 44), prod["name"][:58], font=local_ai_studio.load_font(25, bold=True), fill=(248, 250, 252, 255))
+    dr.text((40, 44), (prod.get("name") or prod.get("title") or prod["sku"])[:58], font=local_ai_studio.load_font(25, bold=True), fill=(248, 250, 252, 255))
 
     bm = prod.get("cad_stats", {}).get("bbox_mm", {})
     xmm = float(bm.get("x") or 80)
@@ -268,7 +268,7 @@ def _render_features_card(
     dr = ImageDraw.Draw(card, "RGBA")
     dr.rectangle((0, 0, W, 92), fill=(15, 23, 42, 255))
     dr.text((40, 20), f"COMMERCIAL FEATURES & ENGINEERING QUALITY  ·  {prod['sku']}", font=local_ai_studio.load_font(15, bold=True, mono=True), fill=(94, 234, 212, 255))
-    dr.text((40, 44), prod["name"][:58], font=local_ai_studio.load_font(25, bold=True), fill=(248, 250, 252, 255))
+    dr.text((40, 44), (prod.get("name") or prod.get("title") or prod["sku"])[:58], font=local_ai_studio.load_font(25, bold=True), fill=(248, 250, 252, 255))
 
     cut_f, bf4 = render_mesh_rgba(tris, fn_unit, vnorms, -134, 24, mesh_rgb, w=680, h=640, zoom=0.72)
     ox, oy = 30, 145
@@ -318,7 +318,7 @@ def _render_promo_card(
 
     badge = "CHRISTMAS 2026 OFFER  ·  USE CODE: XMAS20 (20% OFF)" if has_stripe else "ARCHITECTURAL SERIES  ·  RESERVE / USE CODE: SAVE15"
     local_ai_studio.pill_text(dr, (72, 72), badge, local_ai_studio.load_font(16, bold=True, mono=True), accent)
-    dr.text((72, 132), prod["name"][:52], font=local_ai_studio.load_font(31, bold=True), fill=(248, 250, 252, 255))
+    dr.text((72, 132), (prod.get("name") or prod.get("title") or prod["sku"])[:52], font=local_ai_studio.load_font(31, bold=True), fill=(248, 250, 252, 255))
 
     price = float(prod.get("retail_price") or 0)
     if has_stripe and price > 0:
@@ -388,7 +388,7 @@ def _render_spec_card(
     x0 = 620
     dr.text((x0, 76), f"SKU: {sku}  ·  PRODUCTION SPEC SHEET", font=f_sku, fill=(147, 197, 253, 255))
     y = 114
-    for line in local_ai_studio.wrap_text(dr, prod["name"], f_title, W - x0 - 48, max_lines=3):
+    for line in local_ai_studio.wrap_text(dr, (prod.get("name") or prod.get("title") or prod["sku"]), f_title, W - x0 - 48, max_lines=3):
         dr.text((x0, y), line, font=f_title, fill=(248, 250, 252, 255))
         y += 40
 

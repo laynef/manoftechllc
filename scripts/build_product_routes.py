@@ -245,8 +245,34 @@ def _build_product_detail_html(item: dict, link_record: dict, page_shell: Callab
             </tr>"""
         )
 
+    def _asset_role_label(path: str, idx: int) -> str:
+        low = path.lower()
+        if idx == 0 or "-hero." in low:
+            return "Studio Main"
+        role_map = (
+            ("-lifestyle.", "Realistic Scene"),
+            ("-measurements.", "Measurements & Blueprint"),
+            ("-features.", "Commercial Features"),
+            ("-promo.", "Holiday Promo (XMAS20)"),
+            ("-formats.", "Formats & Specs"),
+            ("-value.", "Bundle Value"),
+            ("-spec.", "Tech Specs"),
+            ("-specs.", "Bundle Specs"),
+            ("-ecosystem.", "Ecosystem"),
+            ("-quickstart.", "Quick Start"),
+            ("-20.", "Sheet Music"),
+            ("-10.", "Inside Spread"),
+        )
+        for token, label in role_map:
+            if token in low:
+                return label
+        if "-piece-" in low:
+            num = low.split("-piece-")[-1].split(".")[0]
+            return f"Piece #{num}"
+        return f"Gallery Asset {idx + 1}"
+
     fallback_imgs = "\n".join(
-        f'<figure class="visual-asset-tile"><img src="../../{html.escape(g, quote=True)}" alt="{esc_title} image {i+1}" width="320" height="240" loading="lazy"><figcaption><span>Image {i+1}</span><a href="../../{html.escape(g, quote=True)}" target="_blank" rel="noopener" download>Save</a></figcaption></figure>'
+        f'<figure class="visual-asset-tile"><img src="../../{html.escape(g, quote=True)}" alt="{esc_title} · {html.escape(_asset_role_label(g, i), quote=True)}" width="320" height="240" loading="lazy"><figcaption><span>{i+1}. {html.escape(_asset_role_label(g, i))}</span><a href="../../{html.escape(g, quote=True)}" target="_blank" rel="noopener" download>Save</a></figcaption></figure>'
         for i, g in enumerate(gallery)
     )
 
@@ -280,7 +306,13 @@ def _build_product_detail_html(item: dict, link_record: dict, page_shell: Callab
 
           <div class="hero-actions" style="margin-block: 1rem;">
             {''.join(action_buttons)}
+            <a class="btn btn-secondary" href="../../markets/">All Market Links</a>
             <a id="download-current-asset" class="btn btn-secondary" href="../../{html.escape(primary_img, quote=True)}" target="_blank" rel="noopener" download>Download Current Image</a>
+          </div>
+          <div class="holiday-promo-strip" aria-label="Holiday offer and fast dispatch">
+            <span class="promo-badge">XMAS20 · 20% OFF</span>
+            <span>Use code <strong>XMAS20</strong> on Stripe &amp; digital editions · Free shipping on orders $35+</span>
+            <a href="../../p/print-ship-priority-xmas/">Add 2-3 Day Rush Shipping ($9.95)</a>
           </div>
 
           <dl class="contact-list">
@@ -521,6 +553,7 @@ def generate_all_routes(catalog: dict, page_shell: Callable[..., str]) -> None:
         ("gumroad-izdpkk", f"{DOMAIN}/p/payhip-rpn03/", "Traditional Christian Worship & Revival Hymns (Payhip + Gumroad)"),
         ("gumroad-ggkxw", f"{DOMAIN}/p/payhip-gvsas/", "Heritage Hymns, Spirituals & Sacred Carols (Payhip + Gumroad)"),
         ("gumroad-gissbg", f"{DOMAIN}/p/payhip-e4ux7/", "Complete Biblical Psalms Vol. II (Payhip + Gumroad)"),
+        ("gumroad-apsjiq", f"{DOMAIN}/p/payhip-bgsih/", "Traditional Hymns & Worship Songs Vol. I (Payhip + Gumroad)"),
         ("localkeep", "https://localkeep.ai", "Local Keep AI Platform"),
         ("fire", "https://play.google.com/store/apps/details?id=org.fireinvestments.prod", "F.I.R.E. Android App"),
         ("answermate", "https://chromewebstore.google.com/detail/answermate-pro-ai-study-a/lgbagbdioahbpoodmihgdalmccfmdnph", "AnswerMate Pro Extension"),

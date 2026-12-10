@@ -769,23 +769,41 @@ export async function initStorefront(rootPrefix = "") {
         bodyWrap.append(meta);
       }
 
-      if (Array.isArray(item.links) && item.links.length > 1) {
+      const mLinks = Array.isArray(item.links) && item.links.length
+        ? item.links
+        : (item.url ? [{ label: item.storeLabel || item.platform || "Store", url: item.url, asin: item.asin }] : []);
+      if (mLinks.length || item.id) {
         const mWrap = document.createElement("div");
         mWrap.className = "card-markets";
         const mLbl = document.createElement("span");
         mLbl.className = "card-markets-label";
-        mLbl.textContent = "Markets:";
+        mLbl.textContent = "Shop & Links:";
         mWrap.append(mLbl);
-        for (const lnk of item.links) {
+        for (const lnk of mLinks) {
           const ma = document.createElement("a");
           ma.className = "market-pill";
           ma.href = localizeProductUrl({ ...item, url: lnk.url, asin: lnk.asin || item.asin }, state.locale.lang, state.locale.country);
           ma.target = "_blank";
           ma.rel = "noopener";
-          ma.textContent = lnk.label
+          ma.textContent = String(lnk.label || "Buy")
             .replace("Buy Now · Stripe Checkout (Use XMAS20)", "Stripe Instant")
             .replace("Add 2-3 Day Rush Priority Shipping ($9.95)", "2-3D Rush ($9.95)");
           mWrap.append(ma);
+        }
+        if (item.id) {
+          const detailPill = document.createElement("a");
+          detailPill.className = "market-pill market-pill-detail";
+          detailPill.href = `p/${encodeURIComponent(item.id)}/`;
+          detailPill.textContent = "Detail /p/";
+          mWrap.append(detailPill);
+
+          const goPill = document.createElement("a");
+          goPill.className = "market-pill market-pill-go";
+          goPill.href = `go/${encodeURIComponent(item.id)}/`;
+          goPill.target = "_blank";
+          goPill.rel = "noopener";
+          goPill.textContent = "Share /go/";
+          mWrap.append(goPill);
         }
         bodyWrap.append(mWrap);
       }
