@@ -215,8 +215,17 @@ def main() -> int:
             "robots.txt",
         ]
     )
-    changed_files = [line.strip() for line in diff.stdout.splitlines() if line.strip()]
+    changed_files = [
+        line.strip()
+        for line in diff.stdout.splitlines()
+        if line.strip() and not _is_dataless(ROOT / line.strip()[2:].strip())
+    ]
     if not changed_files:
+        ahead = run(["git", "rev-list", "--count", "origin/main..HEAD"], check=False).stdout.strip()
+        if ahead.isdigit() and int(ahead) > 0:
+            push = run(["git", "push", "origin", "main"])
+            print(push.stdout.strip() or f"Pushed {ahead} pending catalog commit(s) to GitHub Pages.")
+            return 0
         print("Real-time sync complete: zero net changes to commit.")
         return 0
 
