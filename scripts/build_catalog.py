@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import re
 import sys
@@ -73,6 +74,8 @@ def normalize_lang_code(raw: str, title: str = "") -> str:
         return "fr"
     if "pt-br" in low or "portuguese" in low or "português" in low:
         return "pt-BR"
+    if "pt-pt" in low:
+        return "pt-PT"
     if "es-419" in low or "es-es" in low or "spanish" in low or "español" in low:
         return "es"
     if "it-it" in low or "italian" in low:
@@ -83,9 +86,90 @@ def normalize_lang_code(raw: str, title: str = "") -> str:
         return "sw"
     if "arabic" in low or "arb" in low:
         return "ar"
-    if "commonwealth" in low:
+    if "_jpn" in low or "japanese" in low:
+        return "ja"
+    if "_hin" in low or "hindi" in low:
+        return "hi"
+    if "_nld" in low or "dutch" in low:
+        return "nl"
+    if "_swe" in low or "swedish" in low:
+        return "sv"
+    if "_pol" in low or "polish" in low:
+        return "pl"
+    if "_ces" in low or "czech" in low:
+        return "cs"
+    if "_kor" in low or "korean" in low:
+        return "ko"
+    if "cmn-hant" in low:
+        return "zh-Hant"
+    if "cmn-hans" in low:
+        return "zh-Hans"
+    if "commonwealth" in low or "en-gb" in low:
         return "en-GB"
     return "en"
+
+
+_LANG_LABELS_BY_SUFFIX = {
+    "_en-US": "English (US)",
+    "_en-BSB": "English (BSB)",
+    "_en-ASV": "English (ASV)",
+    "_en-GB": "English (UK)",
+    "_en-WEB": "English (WEB)",
+    "_es-419": "Spanish (Latin America)",
+    "_es-ES": "Spanish (Spain)",
+    "_pt-BR": "Portuguese (Brazil)",
+    "_pt-PT": "Portuguese (Portugal)",
+    "_fr-FR": "French",
+    "_de-DE": "German",
+    "_it-IT": "Italian",
+    "_tgl": "Tagalog",
+    "_swh": "Swahili",
+    "_arb": "Arabic",
+    "_jpn": "Japanese",
+    "_hin": "Hindi",
+    "_nld": "Dutch",
+    "_swe": "Swedish",
+    "_cmn-hant": "Chinese (Traditional)",
+    "_cmn-Hant": "Chinese (Traditional)",
+    "_cmn-hans": "Chinese (Simplified)",
+    "_cmn-Hans": "Chinese (Simplified)",
+    "_en-us": "English (US)",
+    "_en-bsb": "English (BSB)",
+    "_en-asv": "English (ASV)",
+    "_en-gb": "English (UK)",
+    "_en-web": "English (WEB)",
+    "_pt-br": "Portuguese (Brazil)",
+    "_pt-pt": "Portuguese (Portugal)",
+    "_fr-fr": "French",
+    "_de-de": "German",
+    "_it-it": "Italian",
+    "_es-es": "Spanish (Spain)",
+}
+
+
+def _infer_language_label(key: str, default: str = "English (US)") -> str:
+    low_key = key.lower()
+    for suf, lbl in _LANG_LABELS_BY_SUFFIX.items():
+        if key.endswith(suf) or low_key.endswith(suf.lower()):
+            return lbl
+    if key.startswith("en_us_"):
+        return "English (US)"
+    return default
+
+
+def _allocate_unique_book_id(base_id: str, raw_key: str, used_ids_ci: set[str]) -> str:
+    """Return a globally unique case-insensitive book ID, disambiguating Base62 case collisions deterministically."""
+    cand = base_id.lower()
+    if cand not in used_ids_ci:
+        used_ids_ci.add(cand)
+        return cand
+    digest = hashlib.sha1(raw_key.encode("utf-8")).hexdigest()[:4]
+    disambiguated = f"{cand}-{digest}"
+    while disambiguated in used_ids_ci:
+        digest = hashlib.sha1(f"{raw_key}:{disambiguated}".encode("utf-8")).hexdigest()[:4]
+        disambiguated = f"{cand}-{digest}"
+    used_ids_ci.add(disambiguated)
+    return disambiguated
 
 
 def classify_book_category(title: str) -> str:
@@ -192,13 +276,18 @@ def build_books_catalog() -> list[dict]:
             }
 
         elif plat.startswith("Draft2Digital") and url.startswith("https://books2read.com/"):
-            slug = url.rstrip("/").rsplit("/", 1)[-1]
-            if not slug or slug.lower() == "create" or "/links/ubl/create" in url:
+            url_clean = url.rstrip("/")
+            slug = url_clean.rsplit("/", 1)[-1]
+            if not slug or slug.lower() == "create" or "/links/ubl/create" in url_clean:
                 continue
             title = row.get("Product name", "").strip()
             price = float(row["Price per unit (USD)"]) if row.get("Price per unit (USD)", "").strip() else 4.99
-            by_url[url] = {
-                "id": f"d2d-{slug.lower()}",
+            if url_clean in by_url:
+                continue
+            used_ids_ci = {v["id"].casefold() for v in by_url.values()}
+            bid = _allocate_unique_book_id(f"d2d-{slug.lower()}", slug, used_ids_ci)
+            by_url[url_clean] = {
+                "id": bid,
                 "division": "books",
                 "platform": "Global Retailers (Apple Books, Kobo, B&N)",
                 "title": title,
@@ -208,7 +297,7 @@ def build_books_catalog() -> list[dict]:
                 "priceUsd": price,
                 "format": "Wide EPUB via Books2Read (150+ countries)",
                 "description": row.get("Description", "").strip(),
-                "url": url,
+                "url": url_clean,
                 "status": "live",
                 "regions": "global",
             }
@@ -288,17 +377,6 @@ def build_books_catalog() -> list[dict]:
     # Merge published_active single-book/album releases from payhip_published_ledger.json
     if PAYHIP_PUBLISHED_LEDGER.exists():
         ppub = json.loads(PAYHIP_PUBLISHED_LEDGER.read_text(encoding="utf-8"))
-        lang_labels_by_suffix = {
-            "_en-US": "English (US)",
-            "_en-BSB": "English (BSB)",
-            "_es-419": "Spanish (Latin America)",
-            "_pt-BR": "Portuguese (Brazil)",
-            "_fr-FR": "French",
-            "_de-DE": "German",
-            "_it-IT": "Italian",
-            "_tgl": "Tagalog",
-            "_swh": "Swahili",
-        }
         for key, rec in ppub.items():
             if not isinstance(rec, dict) or key.startswith("payhip|"):
                 continue
@@ -314,7 +392,7 @@ def build_books_catalog() -> list[dict]:
                 price = float(price_val) if str(price_val).strip() else 4.99
             except ValueError:
                 price = 4.99
-            lang_raw = next((lbl for suf, lbl in lang_labels_by_suffix.items() if key.endswith(suf)), "English (US)")
+            lang_raw = _infer_language_label(key, default="English (US)")
             fmt = "Digital Sheet Music & Audio Guide (PDF/EPUB)" if key.startswith("music_") else "Instant Digital Download (EPUB / PDF)"
             by_url[url] = {
                 "id": f"payhip-{slug}",
@@ -333,31 +411,35 @@ def build_books_catalog() -> list[dict]:
             }
 
     # Merge wide Books2Read UBL releases from d2d_published_ledger.json
+    used_ids_ci = {v["id"].casefold() for v in by_url.values()}
     if D2D_PUBLISHED_LEDGER.exists():
         dpub = json.loads(D2D_PUBLISHED_LEDGER.read_text(encoding="utf-8"))
         for key, rec in dpub.items():
             if not isinstance(rec, dict):
                 continue
-            ubl = str(rec.get("ubl") or "").strip()
+            ubl = str(rec.get("ubl") or "").strip().rstrip("/")
             if not ubl.startswith("https://books2read.com/") or ubl in by_url or "/links/ubl/create" in ubl:
                 continue
-            slug = ubl.rstrip("/").rsplit("/", 1)[-1].lower()
-            if not slug or slug == "create":
+            raw_slug = ubl.rsplit("/", 1)[-1]
+            if not raw_slug or raw_slug.lower() == "create":
                 continue
+            bid = _allocate_unique_book_id(f"d2d-{raw_slug.lower()}", raw_slug, used_ids_ci)
             title = str(rec.get("title") or key).strip()
             price_val = rec.get("price_usd", 4.99)
             try:
                 price = float(price_val) if str(price_val).strip() else 4.99
             except ValueError:
                 price = 4.99
+            lang_code = normalize_lang_code(key, title)
+            lang_label = _infer_language_label(key, default="English (BSB)")
             by_url[ubl] = {
-                "id": f"d2d-{slug}",
+                "id": bid,
                 "division": "books",
                 "platform": "Global Retailers (Apple Books, Kobo, B&N)",
                 "title": title,
                 "category": classify_book_category(title),
-                "language": normalize_lang_code(key, title),
-                "languageLabel": "English (BSB)",
+                "language": lang_code,
+                "languageLabel": lang_label,
                 "priceUsd": price,
                 "format": "Wide EPUB via Books2Read (150+ countries)",
                 "description": f"{title} — Wide distribution via Books2Read ({rec.get('channels') or 'Apple Books, Kobo, B&N, Libraries'}).",

@@ -9,6 +9,7 @@ Zero images or fallback graphics are ever shared across different products.
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import subprocess
@@ -30,6 +31,7 @@ ASSETS_BOOKS = ROOT / "assets" / "books"
 
 AFOC_ROOT = Path("/Users/laynefaler/Desktop/A Follower of Christ")
 KDP_BOOKS_DIR = AFOC_ROOT / "KDP_Publishing" / "output" / "books"
+STAGED_KDP_DIR = AFOC_ROOT / "Publishing_Pipelines" / "books" / "staged_kdp"
 WD_OUTPUT = AFOC_ROOT / "Publishing_Pipelines" / "wide_digital" / "output"
 BUNDLES_DIR = WD_OUTPUT / "ready_bundles"
 SINGLES_BUNDLES_DIR = BUNDLES_DIR / "singles"
@@ -66,7 +68,15 @@ def _rel(path: Path) -> str:
     return path.relative_to(ROOT).as_posix()
 
 
-def _save_webp_img(img: Image.Image, dst: Path, *, max_w: int = 1040, max_h: int = 1040, quality: int = 84) -> str | None:
+def _save_webp_img(
+    img: Image.Image,
+    dst: Path,
+    *,
+    max_w: int = 1040,
+    max_h: int = 1040,
+    quality: int = 84,
+    badge_text: str | None = None,
+) -> str | None:
     dst.parent.mkdir(parents=True, exist_ok=True)
     if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
         rgba = img.convert("RGBA")
@@ -76,18 +86,32 @@ def _save_webp_img(img: Image.Image, dst: Path, *, max_w: int = 1040, max_h: int
     else:
         im = img.convert("RGB")
     im.thumbnail((max_w, max_h), Image.Resampling.LANCZOS)
+    if badge_text:
+        im = im.convert("RGBA")
+        dr = ImageDraw.Draw(im, "RGBA")
+        font = local_ai_studio.load_font(15, bold=True, mono=True)
+        local_ai_studio.pill_text(dr, (18, max(16, im.height - 48)), badge_text[:38], font, (15, 23, 42, 214))
+        im = im.convert("RGB")
     local_ai_studio.atomic_save_webp(im, dst, quality=quality, method=6)
     return _rel(dst)
 
 
-def _save_webp_path(src: Path, dst: Path, *, max_w: int = 1040, max_h: int = 1040, quality: int = 84) -> str | None:
+def _save_webp_path(
+    src: Path,
+    dst: Path,
+    *,
+    max_w: int = 1040,
+    max_h: int = 1040,
+    quality: int = 84,
+    badge_text: str | None = None,
+) -> str | None:
     if not src.exists():
         return None
     if dst.exists() and dst.stat().st_size > 1500 and src.stat().st_mtime <= dst.stat().st_mtime:
         return _rel(dst)
     try:
         with Image.open(src) as img:
-            return _save_webp_img(img, dst, max_w=max_w, max_h=max_h, quality=quality)
+            return _save_webp_img(img, dst, max_w=max_w, max_h=max_h, quality=quality, badge_text=badge_text)
     except Exception:
         return None
 
@@ -116,6 +140,7 @@ def _render_pdf_pages(
     dpi: int = 125,
     max_w: int = 940,
     left_crop_frac: float | None = None,
+    badge_text: str | None = None,
 ) -> list[str]:
     """Render specific 1-based PDF pages cleanly using Ghostscript into unique WebPs."""
     if not pdf_path.exists() or not os.path.exists(GS_BIN):
@@ -156,7 +181,7 @@ def _render_pdf_pages(
                         bleed_y = int(h * 0.025)
                         work = im.crop((bleed_x, bleed_y, int(w * left_crop_frac), h - bleed_y))
                     if _is_non_blank(work):
-                        saved = _save_webp_img(work, dst, max_w=max_w, max_h=1200)
+                        saved = _save_webp_img(work, dst, max_w=max_w, max_h=1200, badge_text=badge_text)
                         if saved:
                             results.append(saved)
             except Exception:
@@ -311,9 +336,10 @@ def _render_edition_card(
 def _find_kdp_dir(pub_key: str) -> Path | None:
     if not pub_key:
         return None
-    p = KDP_BOOKS_DIR / pub_key
-    if p.is_dir():
-        return p
+    for base in (KDP_BOOKS_DIR, STAGED_KDP_DIR):
+        p = base / pub_key
+        if p.is_dir():
+            return p
     return None
 
 
@@ -349,17 +375,37 @@ def _build_kdp_book_gallery(item: dict, pub_key: str) -> list[str]:
                 kdp_dir / "cover_ebook.jpg",
             ]
 
+        d2d_badge = f"Books2Read · {item.get('languageLabel', 'Global')}" if bid.startswith("d2d-") else None
+
         for cand in cover_candidates:
             if cand.exists():
-                s = _save_webp_path(cand, ASSETS_BOOKS / f"{bid}-01-cover.webp")
+                s = _save_webp_path(cand, ASSETS_BOOKS / f"{bid}-01-cover.webp", badge_text=d2d_badge)
                 if s:
                     out.append(s)
                     break
 
+        if not out:
+            epubs = sorted(kdp_dir.glob("*.epub"))
+            for ep in epubs:
+                try:
+                    with zipfile.ZipFile(ep) as zf:
+                        cov_names = [
+                            n for n in zf.namelist()
+                            if "cover" in n.lower() and n.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))
+                        ]
+                        if cov_names:
+                            with Image.open(io.BytesIO(zf.read(cov_names[0]))) as cov_img:
+                                s = _save_webp_img(cov_img, ASSETS_BOOKS / f"{bid}-01-cover.webp", badge_text=d2d_badge)
+                                if s:
+                                    out.append(s)
+                                    break
+                except Exception:
+                    pass
+
         # Slide 2: Back cover / paperback wrap left half (unique to this exact book!)
         es_back = BUNDLES_DIR / "Biblioteca_Cristiana_Espanol_es419_Covers_v3" / f"{pub_key}_back.jpg"
         if es_back.exists():
-            s = _save_webp_path(es_back, ASSETS_BOOKS / f"{bid}-02-back.webp")
+            s = _save_webp_path(es_back, ASSETS_BOOKS / f"{bid}-02-back.webp", badge_text=d2d_badge)
             if s:
                 out.append(s)
         else:
@@ -378,9 +424,22 @@ def _build_kdp_book_gallery(item: dict, pub_key: str) -> list[str]:
                         dpi=120,
                         max_w=860,
                         left_crop_frac=0.42 if bid.startswith("d2d-") else 0.45,
+                        badge_text=d2d_badge,
                     )
                     out.extend(wraps)
                     break
+
+        if bid.startswith("kdp-"):
+            pages = [2, 5, 9, 14]
+        elif bid.startswith("d2d-"):
+            if pub_key.endswith("_en-GB"):
+                pages = [3, 8, 12, 16]
+            elif pub_key.endswith("_en-BSB"):
+                pages = [2, 6, 11, 14]
+            else:
+                pages = [4, 7, 10, 15]
+        else:
+            pages = [1, 3, 6, 11]
 
         # Slides 3..6: Real interior spreads via Ghostscript
         interior_pdf = kdp_dir / "interior.pdf"
@@ -393,13 +452,11 @@ def _build_kdp_book_gallery(item: dict, pub_key: str) -> list[str]:
                     if pdfs:
                         tmp_pdf = Path(td) / "int.pdf"
                         tmp_pdf.write_bytes(zf.read(pdfs[0]))
-                        pages = [2, 5, 9, 14] if bid.startswith("kdp-") else ([4, 7, 10, 15] if bid.startswith("d2d-") else [1, 3, 6, 11])
                         out_paths = [ASSETS_BOOKS / f"{bid}-0{i+3}-p{p}.webp" for i, p in enumerate(pages)]
-                        out.extend(_render_pdf_pages(tmp_pdf, pages, out_paths))
+                        out.extend(_render_pdf_pages(tmp_pdf, pages, out_paths, badge_text=d2d_badge))
         else:
-            pages = [2, 5, 9, 14] if bid.startswith("kdp-") else ([4, 7, 10, 15] if bid.startswith("d2d-") else [1, 3, 6, 11])
             out_paths = [ASSETS_BOOKS / f"{bid}-0{i+3}-p{p}.webp" for i, p in enumerate(pages)]
-            out.extend(_render_pdf_pages(interior_pdf, pages, out_paths))
+            out.extend(_render_pdf_pages(interior_pdf, pages, out_paths, badge_text=d2d_badge))
 
     return out
 
@@ -1235,9 +1292,12 @@ def _build_special_book_gallery(item: dict) -> list[str]:
 
 
 def _map_item_to_kdp_key(item: dict, pub_url_to_key: dict[str, str]) -> str | None:
-    u = item.get("url", "")
+    u = item.get("url", "").strip()
+    u_clean = u.rstrip("/")
     if u in pub_url_to_key:
         return pub_url_to_key[u]
+    if u_clean in pub_url_to_key:
+        return pub_url_to_key[u_clean]
     bid = item["id"]
     d2d_map = {
         "d2d-1gkj77": "devo_06_names_and_promises_of_god_en-BSB",
@@ -1258,11 +1318,18 @@ def build_all_book_galleries(books: list[dict]) -> dict[str, list[str]]:
     ASSETS_BOOKS.mkdir(parents=True, exist_ok=True)
     pub_path = WD_OUTPUT / "payhip_published_ledger.json"
     pub_data = json.loads(pub_path.read_text()) if pub_path.exists() else {}
-    pub_url_to_key = {
-        v["url"]: k
-        for k, v in pub_data.items()
-        if isinstance(v, dict) and v.get("url") and not k.startswith("payhip|")
-    }
+    pub_url_to_key: dict[str, str] = {}
+    for k, v in pub_data.items():
+        if isinstance(v, dict) and v.get("url") and not k.startswith("payhip|"):
+            u = str(v["url"]).strip().rstrip("/")
+            pub_url_to_key[u] = k
+    d2d_path = WD_OUTPUT / "d2d_published_ledger.json"
+    if d2d_path.exists():
+        d2d_data = json.loads(d2d_path.read_text())
+        for k, v in d2d_data.items():
+            if isinstance(v, dict) and v.get("ubl"):
+                u = str(v["ubl"]).strip().rstrip("/")
+                pub_url_to_key.setdefault(u, k)
 
     music_ids = {
         "payhip-1sitp", "payhip-4tcxv", "payhip-yafvr", "payhip-3u1np",
@@ -1363,23 +1430,29 @@ def build_all_book_galleries(books: list[dict]) -> dict[str, list[str]]:
 
         # Ensure every book/album/vault has >= 5 commercial Amazon A+ & realistic lifestyle assets
         gal = _commercial_book_slides(item, gal, is_music=is_music)
+        spec_roles = [
+            ("EDITION OVERVIEW", "Complete Edition Overview & Key Highlights", (15, 23, 42), (29, 78, 216)),
+            ("WORLDWIDE ACCESS", "Global Storefront Availability & Instant Fulfillment", (30, 41, 59), (16, 185, 129)),
+            ("GIFT & STUDY GUIDE", "Ready for Immediate Study, Church & Holiday Gifting", (20, 34, 46), (245, 158, 11)),
+        ]
         while len(gal) < 5:
             extra_i = len(gal)
             dst = ASSETS_BOOKS / f"{bid}-9{extra_i}-spec.webp"
+            role_eyebrow, role_sub, role_bg, role_acc = spec_roles[extra_i % len(spec_roles)]
             card = _render_edition_card(
                 dst,
-                eyebrow=f"{item.get('category', 'Publication')} · {item.get('languageLabel', 'Global')}",
+                eyebrow=f"{role_eyebrow} · {item.get('languageLabel', 'Global')}",
                 title=item["title"],
-                subtitle=item.get("subtitle", "") or item.get("format", "Digital Edition"),
+                subtitle=role_sub,
                 lines=[
                     item.get("description", "")[:140],
                     f"Format: {item.get('format', 'Digital Edition')}",
-                    f"Price: {item.get('priceLabel', 'Official Listing')}",
+                    f"Platform: {item.get('platform', 'Global Storefront')} · Ref #{bid.upper()}",
                     f"Channel URL: {item.get('url', '')}",
                 ],
-                footer=f"manoftechllc.com/p/{bid}/ · Verified Publication",
-                bg_color=(15, 23, 42) if extra_i % 2 == 0 else (30, 41, 59),
-                accent_color=(29, 78, 216) if extra_i % 2 == 0 else (16, 185, 129),
+                footer=f"manoftechllc.com/p/{bid}/ · Slide {extra_i + 1} · Verified Publication",
+                bg_color=role_bg,
+                accent_color=role_acc,
             )
             if card and card not in gal:
                 gal.append(card)
