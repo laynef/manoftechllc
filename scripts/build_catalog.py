@@ -192,7 +192,9 @@ def build_books_catalog() -> list[dict]:
             }
 
         elif plat.startswith("Draft2Digital") and url.startswith("https://books2read.com/"):
-            slug = url.rsplit("/", 1)[-1]
+            slug = url.rstrip("/").rsplit("/", 1)[-1]
+            if not slug or slug.lower() == "create" or "/links/ubl/create" in url:
+                continue
             title = row.get("Product name", "").strip()
             price = float(row["Price per unit (USD)"]) if row.get("Price per unit (USD)", "").strip() else 4.99
             by_url[url] = {
@@ -337,9 +339,11 @@ def build_books_catalog() -> list[dict]:
             if not isinstance(rec, dict):
                 continue
             ubl = str(rec.get("ubl") or "").strip()
-            if not ubl.startswith("https://books2read.com/") or ubl in by_url:
+            if not ubl.startswith("https://books2read.com/") or ubl in by_url or "/links/ubl/create" in ubl:
                 continue
-            slug = ubl.rsplit("/", 1)[-1].lower()
+            slug = ubl.rstrip("/").rsplit("/", 1)[-1].lower()
+            if not slug or slug == "create":
+                continue
             title = str(rec.get("title") or key).strip()
             price_val = rec.get("price_usd", 4.99)
             try:

@@ -456,11 +456,16 @@ def _render_single_sku_worker(prod: dict[str, Any]) -> tuple[str, list[str]]:
         mesh_rgb, bg_rgb, accent_rgb = _material_colors(sku, prod.get("filament", ""))
         has_stripe = bool(str(prod.get("stripe_payment_link") or prod.get("stripeUrl") or "").startswith("https://buy.stripe.com/"))
 
-        cut_hero, bbox_hero = render_mesh_rgba(tris, fn_unit, vnorms, 38, 22, mesh_rgb, w=1200, h=900, zoom=0.76)
+        seed = local_ai_studio.deterministic_seed(sku)
+        azim_h = 38.0 + ((seed % 11) - 5) * 3.0
+        elev_h = 22.0 + ((seed // 11) % 5 - 2) * 1.5
+        cut_hero, bbox_hero = render_mesh_rgba(tris, fn_unit, vnorms, azim_h, elev_h, mesh_rgb, w=1200, h=900, zoom=0.76)
 
         if not base_webp.exists() or base_webp.stat().st_size < 2000 or stl_path.stat().st_mtime > base_webp.stat().st_mtime:
             studio_bg = _studio_backdrop(bg_rgb, 1200, 900)
             s1, _ = local_ai_studio.composite_grounded(studio_bg, cut_hero, bbox_hero, ground_y=710, scale_w=0.64, scale_h=0.58, shadow_strength=0.45)
+            dr1 = ImageDraw.Draw(s1, "RGBA")
+            local_ai_studio.pill_text(dr1, (26, 26), sku, local_ai_studio.load_font(14, bold=True, mono=True), (226, 232, 240, 230), (30, 41, 59, 255), pad_x=14, pad_y=7, radius=10)
             s1.save(base_webp, "WEBP", quality=86, method=4)
 
         if not life_webp.exists() or life_webp.stat().st_size < 2000 or src_mtime > life_webp.stat().st_mtime:
