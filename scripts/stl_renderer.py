@@ -179,6 +179,28 @@ def _studio_backdrop(bg_rgb: tuple[int, int, int], w: int = 1200, h: int = 900) 
     return bg
 
 
+def _compute_mesh_metrics(tris: np.ndarray, prod: dict[str, Any]) -> tuple[float, float, float, float, float, int]:
+    """Return (xmm, ymm, zmm, vol_cm3, grams, print_mins), computing directly from STL tris when catalog fields lack raw CAD stats."""
+    bm = prod.get("cad_stats", {}).get("bbox_mm", {})
+    if bm and bm.get("x") and bm.get("y") and bm.get("z"):
+        xmm, ymm, zmm = float(bm["x"]), float(bm["y"]), float(bm["z"])
+    else:
+        mn = tris.reshape(-1, 3).min(axis=0)
+        mx = tris.reshape(-1, 3).max(axis=0)
+        xmm, ymm, zmm = float(mx[0] - mn[0]), float(mx[1] - mn[1]), float(mx[2] - mn[2])
+    vol = float(prod.get("cad_stats", {}).get("signed_volume_cm3") or 0)
+    if vol <= 0:
+        v0, v1, v2 = tris[:, 0, :], tris[:, 1, :], tris[:, 2, :]
+        vol = abs(float(np.sum(np.einsum("ij,ij->i", v0, np.cross(v1, v2))) / 6.0)) / 1000.0
+    grams = float(prod.get("slice_metrics", {}).get("filament_grams") or prod.get("cad_stats", {}).get("estimated_filament_g") or 0)
+    if grams <= 0:
+        grams = max(3.5, vol * 1.24 * 0.42)
+    mins = round((prod.get("print_time_seconds") or prod.get("slice_metrics", {}).get("print_time_seconds") or 0) / 60)
+    if mins <= 0:
+        mins = max(16, round(grams * 2.4))
+    return xmm, ymm, zmm, vol, grams, mins
+
+
 def _render_measurements_card(
     tris: np.ndarray,
     fn_unit: np.ndarray,
@@ -198,10 +220,7 @@ def _render_measurements_card(
     dr.text((40, 18), f"PRECISION DIMENSIONS & TECHNICAL SPECS  ·  {sku}", font=local_ai_studio.load_font(15, bold=True, mono=True), fill=(96, 165, 250, 255))
     dr.text((40, 44), (prod.get("name") or prod.get("title") or prod["sku"])[:58], font=local_ai_studio.load_font(25, bold=True), fill=(248, 250, 252, 255))
 
-    bm = prod.get("cad_stats", {}).get("bbox_mm", {})
-    xmm = float(bm.get("x") or 80)
-    ymm = float(bm.get("y") or 60)
-    zmm = float(bm.get("z") or 40)
+    xmm, ymm, zmm, vol, grams, mins = _compute_mesh_metrics(tris, prod)
     xin, yin, zin = xmm / 25.4, ymm / 25.4, zmm / 25.4
 
     render_col = (52, 60, 76) if sum(mesh_rgb) > 520 else (42, 48, 60)
@@ -238,10 +257,6 @@ def _render_measurements_card(
         local_ai_studio.load_font(15, bold=True, mono=True), (180, 83, 9, 255), align_center=True,
     )
 
-    grams = prod.get("slice_metrics", {}).get("filament_grams") or prod.get("cad_stats", {}).get("estimated_filament_g") or 0
-    vol = prod.get("cad_stats", {}).get("signed_volume_cm3") or 0
-    mins = round((prod.get("print_time_seconds") or prod.get("slice_metrics", {}).get("print_time_seconds") or 0) / 60)
-
     dr.rounded_rectangle((40, 676, 600, 856), radius=16, fill=(255, 255, 255, 255), outline=(203, 213, 225, 255), width=2)
     dr.text((62, 698), f'FOOTPRINT: {xmm:.1f} x {ymm:.1f} x {zmm:.1f} mm  ({xin:.2f}" x {yin:.2f}" x {zin:.2f}")', font=local_ai_studio.load_font(15, bold=True), fill=(15, 23, 42, 255))
     dr.text((62, 734), f"WEIGHT: {grams:.1f} g Solid Polymer  ·  VOLUME: {vol:.1f} cm³", font=local_ai_studio.load_font(15), fill=(51, 65, 85, 255))
@@ -275,10 +290,9 @@ def _render_features_card(
     card.paste(cut_f, (ox, oy), cut_f)
     anchor_x = min(650, max(360, ox + bf4[2] + 8))
 
-    bm = prod.get("cad_stats", {}).get("bbox_mm", {})
-    dims = f"{bm.get('x', 0):.0f} x {bm.get('y', 0):.0f} x {bm.get('z', 0):.0f} mm" if bm else "Precision Fit"
-    grams = prod.get("slice_metrics", {}).get("filament_grams") or 0
-    desc_short = prod.get("short_desc") or prod.get("bundle_note") or "Precision architectural hardware"
+    xmm, ymm, zmm, _, grams, _ = _compute_mesh_metrics(tris, prod)
+    dims = f"{xmm:.0f} x {ymm:.0f} x {zmm:.0f} mm"
+    desc_short = prod.get("short_desc") or prod.get("subtitle") or prod.get("bundle_note") or "Precision architectural hardware"
 
     feats = [
         ("DESIGN & USE CASE", desc_short, (29, 78, 216, 255)),
@@ -320,7 +334,7 @@ def _render_promo_card(
     local_ai_studio.pill_text(dr, (72, 72), badge, local_ai_studio.load_font(16, bold=True, mono=True), accent)
     dr.text((72, 132), (prod.get("name") or prod.get("title") or prod["sku"])[:52], font=local_ai_studio.load_font(31, bold=True), fill=(248, 250, 252, 255))
 
-    price = float(prod.get("retail_price") or 0)
+    price = float(prod.get("retail_price") or prod.get("priceUsd") or prod.get("price") or 0)
     if has_stripe and price > 0:
         sale_p = round(price * 0.80, 2)
         dr.text((72, 188), f"${sale_p:.2f} USD with XMAS20", font=local_ai_studio.load_font(30, bold=True), fill=(134, 239, 172, 255))
@@ -375,10 +389,8 @@ def _render_spec_card(
     card.paste(prev, (38, 80))
 
     sku = prod["sku"]
-    bm = prod.get("cad_stats", {}).get("bbox_mm", {})
-    dims = f"{bm.get('x', 0):.1f} x {bm.get('y', 0):.1f} x {bm.get('z', 0):.1f} mm" if bm else "Precision CAD"
-    grams = prod.get("slice_metrics", {}).get("filament_grams") or prod.get("cad_stats", {}).get("estimated_filament_g")
-    mins = round((prod.get("slice_metrics", {}).get("print_time_seconds") or prod.get("print_time_seconds") or 0) / 60)
+    xmm, ymm, zmm, _, grams, mins = _compute_mesh_metrics(tris, prod)
+    dims = f"{xmm:.1f} x {ymm:.1f} x {zmm:.1f} mm"
 
     f_sku = local_ai_studio.load_font(18, bold=True, mono=True)
     f_title = local_ai_studio.load_font(32, bold=True)
@@ -398,7 +410,7 @@ def _render_spec_card(
         ("DIMENSIONS (L x W x H)", dims),
         ("PART WEIGHT", f"{grams:.1f} g" if grams else "Heavy Structural Infill"),
         ("CYCLE TIME", f"{mins} min High-Precision Profile" if mins else "Curated QC Print"),
-        ("RETAIL PRICE", f"${float(prod.get('retail_price', 0)):.2f} USD"),
+        ("RETAIL PRICE", f"${float(prod.get('retail_price') or prod.get('priceUsd') or prod.get('price') or 0):.2f} USD"),
         ("CATEGORY", prod.get("category", "Hardware")),
     ]
     for k, v in specs:
@@ -454,7 +466,7 @@ def _render_single_sku_worker(prod: dict[str, Any]) -> tuple[str, list[str]]:
         if not life_webp.exists() or life_webp.stat().st_size < 2000 or src_mtime > life_webp.stat().st_mtime:
             ai_bg = local_ai_studio.get_scene_image({"id": f"print-{sku.lower()}", **prod})
             cut_life, bbox_life = render_mesh_rgba(tris, fn_unit, vnorms, -38, 20, mesh_rgb, w=1200, h=900, zoom=0.74, warm_tint=(1.03, 1.01, 0.98))
-            s2, _ = local_ai_studio.composite_grounded(ai_bg, cut_life, bbox_life, ground_y=748, scale_w=0.54, scale_h=0.52, shadow_strength=0.64)
+            s2, _ = local_ai_studio.composite_grounded(ai_bg, cut_life, bbox_life, ground_y=712, scale_w=0.45, scale_h=0.44, shadow_strength=0.64)
             dr2 = ImageDraw.Draw(s2, "RGBA")
             local_ai_studio.pill_text(dr2, (32, 32), f"{sku} · {prod.get('filament', 'Black PLA').upper()}", local_ai_studio.load_font(16, bold=True, mono=True), (15, 23, 42, 220))
             s2.save(life_webp, "WEBP", quality=86, method=4)
@@ -533,7 +545,8 @@ def render_collection_gallery(
                     px = x0 + (tw - cimg.width) // 2
                     py = y0 + (th - 34 - cimg.height) // 2
                     canvas.paste(cimg, (px, py))
-                    cname = (products_by_sku.get(csku, {}).get("name") or csku)[:40]
+                    pinfo = products_by_sku.get(csku, {})
+                    cname = (pinfo.get("name") or pinfo.get("title") or csku)[:40]
                     dr.rectangle((x0, y0 + th - 34, x0 + tw, y0 + th), fill=(17, 24, 39))
                     dr.text((x0 + 12, y0 + th - 26), f"{csku}: {cname}", font=local_ai_studio.load_font(14, bold=True, mono=True), fill=(226, 232, 240))
         canvas.save(hero_out, "WEBP", quality=86, method=4)
@@ -575,7 +588,7 @@ def render_collection_gallery(
         dr.rounded_rectangle((36, 40, W - 36, H - 40), radius=24, fill=(22, 33, 58, 255), outline=(51, 65, 85, 255), width=2)
         local_ai_studio.pill_text(dr, (72, 72), f"BUNDLE VALUE & SAVINGS BREAKDOWN  ·  {collection_sku}", local_ai_studio.load_font(16, bold=True, mono=True), (220, 38, 38, 255))
         dr.text((72, 134), title[:54], font=local_ai_studio.load_font(32, bold=True), fill=(248, 250, 252, 255))
-        single_sum = sum(float(products_by_sku.get(s, {}).get("retail_price") or 0) for s in child_skus)
+        single_sum = sum(float(products_by_sku.get(s, {}).get("retail_price") or products_by_sku.get(s, {}).get("priceUsd") or 0) for s in child_skus)
         eff_price = price_usd if price_usd > 0 else round(single_sum * 0.85, 2)
         xmas_p = round(eff_price * 0.80, 2)
         dr.text((72, 192), f"${xmas_p:.2f} USD with Code XMAS20  (Bundle: ${eff_price:.2f})", font=local_ai_studio.load_font(28, bold=True), fill=(134, 239, 172, 255))
@@ -587,7 +600,8 @@ def render_collection_gallery(
         y += 34
         for idx, csku in enumerate(valid_skus[:8], start=1):
             pinfo = products_by_sku.get(csku, {})
-            line = f"{idx:02d}. [{csku}] {pinfo.get('name', csku)[:54]}"
+            cname = pinfo.get("name") or pinfo.get("title") or csku
+            line = f"{idx:02d}. [{csku}] {cname[:54]}"
             dr.text((76, y), line, font=local_ai_studio.load_font(19), fill=(226, 232, 240, 255))
             y += 38
         if len(child_skus) > 8:
@@ -637,7 +651,8 @@ def render_collection_gallery(
                     bg.paste(copy_im, ((W - copy_im.width) // 2, 22))
                     dr = ImageDraw.Draw(bg)
                     dr.rectangle((0, H - 72, W, H), fill=(15, 23, 42))
-                    cname = (products_by_sku.get(csku, {}).get("name") or csku)[:56]
+                    pinfo = products_by_sku.get(csku, {})
+                    cname = (pinfo.get("name") or pinfo.get("title") or csku)[:56]
                     role_lbl = "Pack Model" if is_digital else "Bundle Piece"
                     dr.text((36, H - 48), f"{role_lbl} {idx}/{len(valid_skus[:6])} ({collection_sku}): {csku} · {cname}", font=local_ai_studio.load_font(17, bold=True, mono=True), fill=(248, 250, 252))
                     bg.save(out_piece, "WEBP", quality=86, method=4)

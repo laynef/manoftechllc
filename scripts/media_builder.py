@@ -74,19 +74,19 @@ def _load_font(size: int, mono: bool = False) -> ImageFont.FreeTypeFont | ImageF
 
 def save_webp(src: Path, out: Path, max_dim: tuple[int, int] = (960, 960), quality: int = 80) -> str | None:
     if not _is_hydrated(src):
-        return out.relative_to(ROOT).as_posix() if (out.exists() and out.stat().st_size > 1500) else None
+        return out.resolve().relative_to(ROOT).as_posix() if (out.exists() and out.stat().st_size > 1500) else None
     out.parent.mkdir(parents=True, exist_ok=True)
     if not out.exists() or src.stat().st_mtime > out.stat().st_mtime:
         with Image.open(src) as im:
             rgb = im.convert("RGB") if im.mode in ("P", "LA", "CMYK") else (im.convert("RGBA") if im.mode != "RGBA" and "transparency" in im.info else im)
             rgb.thumbnail(max_dim, Image.Resampling.LANCZOS)
             rgb.save(out, "WEBP", quality=quality, method=4)
-    return out.relative_to(ROOT).as_posix()
+    return out.resolve().relative_to(ROOT).as_posix()
 
 
 def download_webp(url: str, out: Path, max_dim: tuple[int, int] = (960, 960)) -> str | None:
     if out.exists() and out.stat().st_size > 1000:
-        return out.relative_to(ROOT).as_posix()
+        return out.resolve().relative_to(ROOT).as_posix()
     out.parent.mkdir(parents=True, exist_ok=True)
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"})
     try:
@@ -169,7 +169,7 @@ def render_showcase_card(
     if out.exists() and out.stat().st_size > 2500:
         out_mtime = out.stat().st_mtime
         if SCRIPT_MTIME <= out_mtime and (not usable_icon or usable_icon.stat().st_mtime <= out_mtime):
-            return out.relative_to(ROOT).as_posix()
+            return out.resolve().relative_to(ROOT).as_posix()
 
     W, H = 1200, 900
     is_light = sum(bg_color) > 420
@@ -251,7 +251,7 @@ def render_showcase_card(
 
     draw.text((90, H - 84), "MAN OF TECH LLC  ·  manoftechllc.com", font=f_foot, fill=foot_col)
     img.save(out, "WEBP", quality=86, method=4)
-    return out.relative_to(ROOT).as_posix()
+    return out.resolve().relative_to(ROOT).as_posix()
 
 
 def enhance_software_gallery(item: dict, existing: list[str]) -> list[str]:

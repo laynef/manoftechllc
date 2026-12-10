@@ -131,10 +131,10 @@ def build_scene_prompt(item: dict) -> str:
 
     if div == "software":
         stages = [
-            "Wide empty brushed dark walnut desk foreground surface, sleek studio daylight from side window, minimal modern monitor stand softly blurred far in upper background, clean commercial product photography table, sharp wood grain",
-            "Wide empty matte charcoal anodized metal and oak desk table across lower half of frame, soft teal and cobalt ambient LED rim light blurred behind, modern software engineering studio backdrop",
-            "Minimalist sunlit architectural maple office table wide empty foreground, blurred architectural glass office windows and warm bokeh in upper background, commercial SaaS photography stage",
-            "Clean matte slate workstation surface across lower half of frame, soft cool studio key light, minimal defocused workspace wall behind, ultra crisp architectural desk stage",
+            "Close-up macro product photography of an empty walnut wood tabletop surface occupying bottom 70 percent of frame, blurred warm studio lamp bokeh far behind, minimalist desk mat, no people, no chairs",
+            "Close-up 35-degree photography of a clean matte slate and warm oak tabletop filling lower two thirds of frame, soft teal and amber ambient bokeh wall behind, flat empty desk foreground",
+            "Minimalist sunlit architectural maple desk tabletop filling lower two thirds of frame, blurred studio window bokeh in upper third, clean flat unobstructed wood foreground",
+            "Clean matte charcoal and timber desk tabletop across bottom 70 percent of frame, warm softbox key light, defocused modern studio wall behind, empty wooden foreground surface",
         ]
         return stages[seed % len(stages)]
 
@@ -164,68 +164,68 @@ def build_scene_prompt(item: dict) -> str:
         ]
         return stages[seed % len(stages)]
 
-    # 3D Prints & Bundles tailored by material & room environment
+    # 3D Prints & Bundles tailored by material & room environment (macro tabletop surface across bottom 70%)
     if "white" in fil:
         stages = [
-            "Dark espresso matte slate and charcoal architectural desk tabletop wide clean empty foreground surface, soft warm studio daylight across center, high contrast luxury minimalism",
-            "Rich smoked walnut floating shelf wide flat empty foreground across bottom half, dark plaster wall with soft window ray in blurred background, luxury interior photography",
+            "Macro 35-degree tabletop photography of an empty matte espresso slate desk surface filling lower 70 percent of frame, soft daylight bokeh wall behind, unobstructed flat foreground, no chairs",
+            "Close-up photography of a rich smoked walnut shelf surface across bottom two thirds of frame, soft warm window shadow out of focus in upper third, luxury minimal tabletop stage",
         ]
         return stages[seed % len(stages)]
 
     if "clear" in fil or "frosted" in fil:
         stages = [
-            "Moody obsidian stone countertop wide empty reflective surface across bottom half, warm amber candle bokeh and backlit frost shadows softly blurred in background, studio glass photography",
-            "Dark matte smoked concrete studio plinth wide empty tabletop foreground, dramatic warm rim lighting from behind, soft architectural shadows, luxury product showcase",
+            "Macro close-up product photography of an empty obsidian stone tabletop across bottom 70 percent of frame, warm amber candle bokeh blurred in upper third, clean reflective surface",
+            "Close-up photography of a dark smoked concrete plinth tabletop occupying lower two thirds of frame, dramatic soft rim light behind, clean empty center surface",
         ]
         return stages[seed % len(stages)]
 
     if "pa 612" in fil or "carbon" in fil or "auto" in cat or "engineering" in cat:
         stages = [
-            "Heavy duty brushed steel and dark matte slate workshop bench wide clean empty foreground surface, clean industrial toolboard softly blurred far behind, crisp studio key light",
-            "Automotive carbon grey anodized worktable wide open flat foreground surface, cool workshop LED overhead light bokeh in upper background, precision engineering studio photography",
+            "Macro 35-degree photography of an empty brushed dark slate workshop bench top filling bottom 70 percent of frame, blurred warm workshop lights in upper third, clean flat empty center",
+            "Close-up product stage of an empty anodized dark grey metal worktable occupying bottom two thirds of frame, soft overhead studio light bokeh above, zero clutter in center",
         ]
         return stages[seed % len(stages)]
 
     if "xmas" in title or "holiday" in title or "snow" in title or "holiday" in cat or item.get("isBundle"):
         stages = [
-            "Warm cedar hardwood fireplace mantle wide clean empty wooden surface across bottom half, soft golden Christmas fairy lights and pine needles bokeh blurred far behind, festive commercial stage",
-            "Luxury dark oak holiday table wide flat unobstructed surface in bottom half, warm blurred golden string lights and fir garland in upper background, cozy commercial product photography",
+            "Macro 35-degree photography of an empty warm cedar wood mantle tabletop filling bottom 70 percent of frame, golden Christmas fairy light bokeh far in upper background, cozy festive stage",
+            "Close-up photography of a dark oak holiday dining tabletop across bottom two thirds of frame, softly blurred warm pine garland and gold lights in upper third, unobstructed foreground surface",
         ]
         return stages[seed % len(stages)]
 
     if "kitchen" in cat or "barista" in title or "coffee" in title or "soap" in title or "Bath" in title or "Spice" in title:
         stages = [
-            "Bright modern white Carrara quartz kitchen countertop wide empty clean stone foreground across bottom half, subtle sunlit white subway tile softly blurred behind, commercial home photography",
-            "Clean warm travertine stone vanity counter wide empty smooth surface across bottom half, soft daylight bathroom mirror bokeh far behind, minimalist luxury home staging",
+            "Macro 35-degree photography of an empty white Carrara quartz kitchen countertop filling bottom 70 percent of frame, blurred sunlit white tile in upper third, clean empty stone foreground",
+            "Close-up photography of a warm travertine stone vanity tabletop across bottom two thirds of frame, soft bright studio daylight bokeh behind, clean empty stone surface",
         ]
         return stages[seed % len(stages)]
 
     if "planter" in cat or "vase" in title or "pot" in title or "botan" in title:
         stages = [
-            "Warm sunlit natural oak console table wide open smooth wooden foreground across bottom half, bright sunlit plaster wall with soft palm leaf shadows far behind, architectural decor stage",
-            "Modern travertine stone windowsill table wide empty flat surface across bottom half, bright sunlit window curtain and greenery softly blurred far behind, commercial home photography",
+            "Macro 35-degree photography of an empty sunlit natural oak console tabletop filling bottom 70 percent of frame, soft sunlit plaster and leaf shadow bokeh in upper third, clean wood surface",
+            "Close-up photography of a warm travertine stone windowsill surface across bottom two thirds of frame, bright sheer curtain light blurred in upper third, clean empty center",
         ]
         return stages[seed % len(stages)]
 
     if "nasa" in cat or "aerospace" in cat or "planet" in title or "rocket" in title or "saturn" in title:
         stages = [
-            "Sleek matte charcoal slate studio desk wide clean open surface across bottom half, deep indigo studio wall glow subtly blurred behind, collector museum display photography",
-            "Light anodized aluminum and oak display shelf wide clean foreground surface, dramatic crisp studio side light, minimal architectural collector background",
+            "Macro 35-degree photography of an empty charcoal slate display pedestal surface filling bottom 70 percent of frame, subtle deep blue gallery light bokeh in upper third, clean empty foreground",
+            "Close-up photography of an anodized aluminum and light oak shelf tabletop across bottom two thirds of frame, crisp museum lighting bokeh behind, clean flat surface",
         ]
         return stages[seed % len(stages)]
 
     if "gaming" in cat or "rpg" in title or "ctrl" in title or "deck" in title or "fidget" in cat:
         stages = [
-            "Modern wide clean walnut gaming desk surface across lower half of frame, subtle cobalt and teal monitor glow blurred far in upper background, clean minimalist battlestation stage",
-            "Sleek matte light grey felt and oak tabletop wide empty surface across bottom half, crisp dual-tone studio key lighting, clean minimalist desk setup photography",
+            "Macro 35-degree photography of an empty walnut gaming desk pad and wood tabletop filling bottom 70 percent of frame, blurred cobalt RGB wall glow in upper third, clean empty center",
+            "Close-up photography of a minimalist dark felt desk mat and oak tabletop occupying bottom two thirds of frame, soft studio lighting bokeh in upper third, unobstructed flat surface",
         ]
         return stages[seed % len(stages)]
 
     # Default Desk / Gridfinity / Skadis Architectural stage
     stages = [
-        "Smooth fine grain matte walnut desk surface wide open clean foreground across bottom half, subtle daylight from side window, minimal modern monitor softly blurred far behind, studio photography",
-        "Light natural birch studio table wide flat empty wooden foreground across bottom half, clean warm sunlit concrete wall far out of focus behind, commercial product stage",
-        "Clean light oak architectural worktable wide empty foreground surface across bottom half, soft studio softbox reflection, minimalist modern office wall softly blurred behind",
+        "Macro 35-degree product photography of an empty warm walnut wooden desk tabletop occupying bottom 70 percent of frame, soft sunlit bokeh wall in upper third, clean unobstructed surface, no chairs",
+        "Close-up photography of an empty natural birch studio tabletop surface filling bottom two thirds of frame, soft warm plaster wall out of focus in upper third, clean commercial stage",
+        "Macro close-up photography of an empty matte light oak worktable surface across bottom 70 percent of frame, gentle softbox reflection, minimalist blurred studio background in upper third",
     ]
     return stages[seed % len(stages)]
 
@@ -458,13 +458,21 @@ def render_software_device_scene(
     dr.rounded_rectangle((mw // 2 - 140, mh - 20, mw // 2 + 140, mh - 4), radius=8, fill=(148, 163, 184, 255))
     dr.rounded_rectangle((0, 0, mw, sw_h + bezel * 2), radius=18, fill=(15, 23, 42, 255), outline=(71, 85, 105, 255), width=2)
     dev.paste(screen.convert("RGBA"), (bezel, bezel))
-    # Subtle glass glint top-left corner
-    dr.polygon([(bezel, bezel), (bezel + 220, bezel), (bezel, bezel + 140)], fill=(255, 255, 255, 18))
+    # Subtle glass sheen via alpha_composite (never overwrite screen alpha directly!)
+    sheen = Image.new("RGBA", (mw, mh), (0, 0, 0, 0))
+    ImageDraw.Draw(sheen, "RGBA").polygon(
+        [(bezel, bezel), (bezel + 210, bezel), (bezel, bezel + 135)],
+        fill=(255, 255, 255, 16),
+    )
+    dev = Image.alpha_composite(dev, sheen)
 
-    comp, _ = composite_grounded(bg, dev, ground_y=775, scale_w=0.68, scale_h=0.62, shadow_strength=0.62)
+    comp, _ = composite_grounded(bg, dev, ground_y=792, scale_w=0.68, scale_h=0.62, shadow_strength=0.62)
     dr_c = ImageDraw.Draw(comp, "RGBA")
     plat = (item.get("platforms") or ["Cross-Platform"])[0]
-    pill_text(dr_c, (32, 32), f"{item['title'][:28]} · {plat}".upper(), load_font(16, bold=True, mono=True), (15, 23, 42, 220))
+    short_name = item["title"].split("—")[0].split(":")[0].strip()
+    if len(short_name) > 34:
+        short_name = short_name[:34].rsplit(" ", 1)[0]
+    pill_text(dr_c, (32, 32), f"{short_name} · {plat}".upper(), load_font(16, bold=True, mono=True), (15, 23, 42, 224))
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     comp.save(out_path, "WEBP", quality=86, method=4)
