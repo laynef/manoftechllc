@@ -2,4 +2,5 @@
 *.pyc
 __pycache__/
 assets/.ai_scenes/
+*.tmp.webp
 
