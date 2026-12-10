@@ -13,6 +13,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import book_media_unique
+import local_ai_studio
 import media_builder
 import stl_renderer
 
@@ -390,6 +391,12 @@ def build_books_catalog() -> list[dict]:
         "izdpkk": "payhip-rpn03",
         "ggkxw": "payhip-gvsas",
         "gissbg": "payhip-e4ux7",
+        "apsjiq": "payhip-bgsih",
+    }
+    payhip_id_by_norm_title = {
+        re.sub(r"[^a-z0-9]+", " ", re.sub(r"\(.*?\)", "", str(v.get("title") or "")).casefold()).strip(): v["id"]
+        for v in by_url.values()
+        if v.get("id", "").startswith("payhip-")
     }
     if GUMROAD_LIVE_LEDGER.exists():
         glive = json.loads(GUMROAD_LIVE_LEDGER.read_text(encoding="utf-8"))
@@ -403,6 +410,10 @@ def build_books_catalog() -> list[dict]:
                 continue
             if gid in GUMROAD_TO_EXISTING:
                 gumroad_sibling_by_payhip.setdefault(GUMROAD_TO_EXISTING[gid], []).append(gurl)
+                continue
+            gnorm = re.sub(r"[^a-z0-9]+", " ", re.sub(r"\(.*?\)", "", gtitle).casefold()).strip()
+            if gnorm in payhip_id_by_norm_title:
+                gumroad_sibling_by_payhip.setdefault(payhip_id_by_norm_title[gnorm], []).append(gurl)
                 continue
             raw_price = str(grec.get("price") or "0").replace("$", "").replace("+", "").strip()
             try:
@@ -617,6 +628,7 @@ def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
             continue
         inc_skus = [it["sku"] for it in (b.get("items") or []) if it.get("sku")]
         bm = bundle_meta.get(bsku, {})
+        bundle_price = round(float(b.get("unit_amount_cents", 0)) / 100.0, 2)
         gallery = stl_renderer.render_collection_gallery(
             bsku,
             b.get("name") or bsku,
@@ -624,6 +636,7 @@ def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
             inc_skus,
             products_by_sku,
             is_digital=False,
+            price_usd=bundle_price,
         )
         out.append({
             "id": f"print-{bsku.lower()}",
@@ -705,6 +718,7 @@ def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
             pl_url = str(d.get("stripe_payment_link") or stripe_by_sku.get(dsku) or "").strip()
             if not dsku or not pl_url.startswith("https://buy.stripe.com/"):
                 continue
+            dig_price = float(d.get("retail_price", 0.0))
             gallery = stl_renderer.render_collection_gallery(
                 dsku,
                 d.get("name") or dsku,
@@ -712,6 +726,7 @@ def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
                 list(d.get("included_skus") or []),
                 products_by_sku,
                 is_digital=True,
+                price_usd=dig_price,
             )
             dentry = {
                 "id": f"print-{dsku.lower()}",
@@ -1249,26 +1264,76 @@ def attach_software_galleries(software: list[dict], sw_galleries: dict[str, list
     fallback = sw_galleries.get("__fallback__", [])
     for s in software:
         if s["id"] in sw_galleries and sw_galleries[s["id"]]:
-            gallery = sw_galleries[s["id"]]
+            gallery = media_builder.enhance_software_gallery(s, sw_galleries[s["id"]])
         elif s["id"] in pkg_commands:
             cmd, feats = pkg_commands[s["id"]]
             gallery = media_builder.build_package_gallery(s["id"], s["title"], s.get("subtitle", ""), s.get("url", ""), cmd, feats)
         else:
-            gallery = list(fallback)
+            gallery = media_builder.enhance_software_gallery(s, list(fallback))
         s["gallery"] = gallery
         s["image"] = gallery[0]
     return fallback
 
 
+def _collect_ai_scene_targets(software: list[dict], books: list[dict]) -> list[dict]:
+    """Build lightweight metadata records for all items needing bespoke local sd-turbo scenes."""
+    targets: list[dict] = [*software, *books]
+    if PRINTS_JSON.exists():
+        raw = json.loads(PRINTS_JSON.read_text(encoding="utf-8"))
+        for p in raw.get("products", []):
+            targets.append({
+                "id": f"print-{p['sku'].lower()}",
+                "division": "prints",
+                "category": p.get("category", ""),
+                "title": p.get("name", p["sku"]),
+                "filament": p.get("filament", "Black PLA"),
+                "isBundle": False,
+            })
+    if STRIPE_EXPORT_JSON.exists():
+        sp = json.loads(STRIPE_EXPORT_JSON.read_text(encoding="utf-8"))
+        for b in sp.get("bundles", []):
+            bsku = str(b.get("id") or "").strip()
+            if bsku:
+                targets.append({
+                    "id": f"print-{bsku.lower()}",
+                    "division": "prints",
+                    "category": "Holiday & Gift Bundles",
+                    "title": b.get("name") or bsku,
+                    "isBundle": True,
+                })
+    if DIGITAL_PRINTS_JSON.exists():
+        dg = json.loads(DIGITAL_PRINTS_JSON.read_text(encoding="utf-8"))
+        for d in dg.get("digital_products", []):
+            dsku = str(d.get("sku") or "").strip()
+            if dsku:
+                targets.append({
+                    "id": f"print-{dsku.lower()}",
+                    "division": "prints",
+                    "category": d.get("category", "Digital STL"),
+                    "title": d.get("name") or dsku,
+                    "isBundle": False,
+                })
+    targets.append({
+        "id": "print-ship-priority-xmas",
+        "division": "prints",
+        "category": "Holiday & Gift Bundles",
+        "title": "Holiday Express Priority Rush Box",
+        "isBundle": True,
+    })
+    return targets
+
+
 def main() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     studio_map = convert_images()
-    sw_galleries = media_builder.build_software_galleries()
 
     software = build_software_catalog()
+    books = build_books_catalog()
+    local_ai_studio.ensure_ai_scenes(_collect_ai_scene_targets(software, books))
+
+    sw_galleries = media_builder.build_software_galleries()
     attach_software_galleries(software, sw_galleries)
 
-    books = build_books_catalog()
     book_galleries = book_media_unique.build_all_book_galleries(books)
     for b in books:
         g = book_galleries.get(b["id"], [])
@@ -1298,21 +1363,21 @@ def main() -> None:
         if item.get("sku"):
             item["skuRedirectPath"] = f"go/{item['sku'].lower()}/"
 
-    # Strict zero-shared-image invariant across ALL divisions and products
+    # Strict zero-shared-image & minimum-5-assets invariant across ALL divisions and products
     img_owners: dict[str, list[str]] = {}
-    under_three: list[tuple[str, int]] = []
+    under_five: list[tuple[str, int]] = []
     for item in [*software, *books, *prints]:
         gal = [x for x in (item.get("gallery") or []) if x]
-        if len(gal) < 3:
-            under_three.append((item["id"], len(gal)))
+        if len(gal) < 5:
+            under_five.append((item["id"], len(gal)))
         for im in gal:
             img_owners.setdefault(im, []).append(item["id"])
     shared = {im: own for im, own in img_owners.items() if len(own) > 1}
     if shared:
         sample = list(shared.items())[:10]
         raise RuntimeError(f"Duplicate/shared product images across catalog ({len(shared)}): {sample}")
-    if under_three:
-        raise RuntimeError(f"Items with fewer than 3 product images ({len(under_three)}): {under_three[:10]}")
+    if under_five:
+        raise RuntimeError(f"Items with fewer than 5 product images ({len(under_five)}): {under_five[:10]}")
 
     stripe_count = sum(1 for item in [*software, *books, *prints] if item.get("stripeUrl"))
     bundle_count = sum(1 for item in [*software, *books, *prints] if item.get("isBundle"))

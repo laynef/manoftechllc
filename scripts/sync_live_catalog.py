@@ -402,9 +402,9 @@ def main() -> int:
     for div in ("software", "books", "prints"):
         for item in catalog.get(div) or []:
             gal = [x for x in (item.get("gallery") or ([item["image"]] if item.get("image") else [])) if x]
-            if media_builder is not None and len(gal) < 3:
+            if media_builder is not None and len(gal) < 5:
                 cmd = f"npm install {item['title']}" if item["id"].startswith("npm-") else item.get("url", "")
-                gal = media_builder.build_package_gallery(
+                pkg_gal = media_builder.build_package_gallery(
                     item["id"],
                     item.get("title", "Man Of Tech Tool"),
                     item.get("subtitle", "Official Man Of Tech LLC Software"),
@@ -416,6 +416,7 @@ def main() -> int:
                         f"Platform: {', '.join(item.get('platforms', ['Cross-Platform']))}",
                     ],
                 )
+                gal = list(dict.fromkeys([*gal, *pkg_gal]))
             item["gallery"] = gal
             if gal:
                 item["image"] = gal[0]
@@ -426,13 +427,19 @@ def main() -> int:
 
     # Enforce strict zero-shared-image invariant across all divisions
     owners: dict[str, list[str]] = {}
+    under_five: list[tuple[str, int]] = []
     for div in ("software", "books", "prints"):
         for item in catalog.get(div) or []:
-            for im in (item.get("gallery") or []):
+            gal = [x for x in (item.get("gallery") or []) if x]
+            if len(gal) < 5:
+                under_five.append((item["id"], len(gal)))
+            for im in gal:
                 owners.setdefault(im, []).append(item["id"])
     shared = {k: v for k, v in owners.items() if len(v) > 1}
     if shared:
         raise RuntimeError(f"Shared image detected after live sync ({len(shared)}): {list(shared.items())[:5]}")
+    if under_five:
+        raise RuntimeError(f"Items with < 5 images after live sync ({len(under_five)}): {under_five[:5]}")
 
     stripe_count = sum(1 for div in ("software", "books", "prints") for x in catalog.get(div) or [] if x.get("stripeUrl"))
     bundle_count = sum(1 for div in ("software", "books", "prints") for x in catalog.get(div) or [] if x.get("isBundle"))

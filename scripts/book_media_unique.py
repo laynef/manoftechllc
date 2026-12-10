@@ -21,6 +21,10 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+import sys as _sys
+_sys.path.insert(0, str(Path(__file__).resolve().parent))
+import local_ai_studio  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS_BOOKS = ROOT / "assets" / "books"
 
@@ -227,12 +231,21 @@ def _render_edition_card(
         return _rel(dst)
     dst.parent.mkdir(parents=True, exist_ok=True)
     W, H = 960, 720
+    is_light = sum(bg_color) > 420
     im = Image.new("RGB", (W, H), bg_color)
     draw = ImageDraw.Draw(im)
 
     # Top accent bar + subtle frame
+    frame_outline = (203, 213, 225) if is_light else (51, 65, 85)
+    eye_col = accent_color if is_light else (147, 197, 253)
+    title_col = (15, 23, 42) if is_light else (248, 250, 252)
+    sub_col = (71, 85, 105) if is_light else (203, 213, 225)
+    body_col = (30, 41, 59) if is_light else (226, 232, 240)
+    foot_bg = (226, 232, 240) if is_light else (30, 41, 59)
+    foot_fg = (51, 65, 85) if is_light else (148, 163, 184)
+
     draw.rectangle([0, 0, W, 12], fill=accent_color)
-    draw.rectangle([24, 24, W - 24, H - 24], outline=(51, 65, 85), width=2)
+    draw.rectangle([24, 24, W - 24, H - 24], outline=frame_outline, width=2)
 
     f_eye = _font(20, bold=True, unicode_safe=True)
     f_sub = _font(21, bold=False, unicode_safe=True)
@@ -257,16 +270,16 @@ def _render_edition_card(
         title_step = 27
         title_lines = _wrap_px(draw, title, f_title, max_text_px, 4)
 
-    draw.text((54, 46), eyebrow.upper()[:65], font=f_eye, fill=(147, 197, 253))
+    draw.text((54, 46), eyebrow.upper()[:65], font=f_eye, fill=eye_col)
     y = 84
     for tline in title_lines:
-        draw.text((54, y), tline, font=f_title, fill=(248, 250, 252))
+        draw.text((54, y), tline, font=f_title, fill=title_col)
         y += title_step
 
     if subtitle:
         y += 8
         for sline in _wrap_px(draw, subtitle, f_sub, max_text_px, 2):
-            draw.text((54, y), sline, font=f_sub, fill=(203, 213, 225))
+            draw.text((54, y), sline, font=f_sub, fill=sub_col)
             y += 28
 
     y += 14
@@ -277,7 +290,7 @@ def _render_edition_card(
         for wrapped in _wrap_px(draw, item_line, f_body, max_text_px, 2):
             if y > H - 92:
                 break
-            draw.text((54, y), wrapped, font=f_body, fill=(226, 232, 240))
+            draw.text((54, y), wrapped, font=f_body, fill=body_col)
             y += 28
         y += 4
 
@@ -289,8 +302,8 @@ def _render_edition_card(
         draw.rectangle([tx - 6, ty - 6, tx + thumb.width + 6, ty + thumb.height + 6], outline=accent_color, width=3)
         im.paste(thumb, (tx, ty))
 
-    draw.rectangle([24, H - 64, W - 24, H - 24], fill=(30, 41, 59))
-    draw.text((54, H - 53), footer[:78], font=f_foot, fill=(148, 163, 184))
+    draw.rectangle([24, H - 64, W - 24, H - 24], fill=foot_bg)
+    draw.text((54, H - 53), footer[:78], font=f_foot, fill=foot_fg)
 
     return _save_webp_img(im, dst, max_w=W, max_h=H, quality=85)
 
@@ -407,6 +420,7 @@ def _build_music_album_gallery(item: dict) -> list[str]:
         "payhip-gvsas": ("en-US", "VOL4_SPIRITUALS_AND_CAROLS", "Sacred_Music_en-US_VOL4_SPIRITUALS_AND_CAROLS.zip", [15]),
         "payhip-e4ux7": ("en-US", "VOL5_PSALMS_II", "Sacred_Music_en-US_VOL5_PSALMS_II.zip", [55]),
         "gumroad-fsvjca": ("en-US", "VOL6_PSALMS_III", "Sacred_Music_en-US_VOL6_PSALMS_III.zip", [65]),
+        "payhip-oa12s": ("en-US", "VOL7_PSALMS_IV", "Sacred_Music_en-US_VOL7_PSALMS_IV.zip", [72]),
     }
     lang, vol, zip_name, score_pages = music_map[bid]
     zip_path = BUNDLES_DIR / zip_name
@@ -1254,12 +1268,86 @@ def build_all_book_galleries(books: list[dict]) -> dict[str, list[str]]:
         "payhip-1sitp", "payhip-4tcxv", "payhip-yafvr", "payhip-3u1np",
         "payhip-y4jnl", "payhip-x9c5g", "payhip-j0tdj",
         "gumroad-hywpif", "payhip-rpn03", "payhip-gvsas",
-        "payhip-e4ux7", "gumroad-fsvjca",
+        "payhip-e4ux7", "gumroad-fsvjca", "payhip-oa12s",
     }
+
+    def _commercial_book_slides(item: dict, existing: list[str], *, is_music: bool) -> list[str]:
+        bid = item["id"]
+        cov_path = ROOT / existing[0] if existing else None
+        cov_im: Image.Image | None = None
+        if cov_path and cov_path.exists():
+            try:
+                cov_im = Image.open(cov_path).convert("RGB")
+            except Exception:
+                cov_im = None
+
+        life_p = ASSETS_BOOKS / f"{bid}-91-lifestyle.webp"
+        fmt_p = ASSETS_BOOKS / f"{bid}-92-formats.webp"
+        promo_p = ASSETS_BOOKS / f"{bid}-93-promo.webp"
+
+        if cov_im is not None and (not life_p.exists() or life_p.stat().st_size < 2500):
+            local_ai_studio.render_book_3d_scene(item, cov_im, life_p, is_audio_album=is_music)
+
+        price_usd = float(item.get("priceUsd") or 0)
+        price_str = item.get("priceLabel") or ("Free ($0+ Open Ministry)" if price_usd <= 0 else f"${price_usd:.2f} USD")
+        fmt_str = item.get("format") or "Digital Edition (PDF / EPUB)"
+        lang_lbl = item.get("languageLabel") or "Global Edition"
+        plat_lbl = item.get("platform") or "Payhip / Global"
+
+        if not fmt_p.exists() or fmt_p.stat().st_size < 2500:
+            _render_edition_card(
+                fmt_p,
+                eyebrow=f"EDITION SPECIFICATIONS · {lang_lbl}",
+                title=item["title"],
+                subtitle=f"Available on {plat_lbl} · Compatibility & File Specs",
+                lines=[
+                    f"• Primary Format: {fmt_str}",
+                    f"• Language / Edition: {lang_lbl}",
+                    f"• Devices: Kindle, Apple Books, Kobo, Tablet, Laptop & Print",
+                    f"• Delivery: Instant 24/7 Worldwide Digital Access ({price_str})" if "kindl" not in plat_lbl.lower() else f"• Worldwide Storefront Delivery Across Global Amazon Regions ({price_str})",
+                    f"• Publisher: Man Of Tech LLC · Permanent Ref: manoftechllc.com/p/{bid}/",
+                ],
+                footer=f"manoftechllc.com/p/{bid}/ · Verified Digital & Print Edition",
+                bg_color=(244, 247, 251),
+                accent_color=(29, 78, 216),
+                inset_img=cov_im,
+            )
+
+        if not promo_p.exists() or promo_p.stat().st_size < 2500:
+            is_free = price_usd <= 0
+            _render_edition_card(
+                promo_p,
+                eyebrow="FREE MINISTRY GIFT ($0)" if is_free else "24/7 INSTANT GIFT & STUDY DELIVERY",
+                title=item["title"],
+                subtitle=f"Checkout Price: {price_str} · Order Anywhere Worldwide",
+                lines=[
+                    item.get("description", "")[:160],
+                    f"• Category: {item.get('category', 'Christian Library')}",
+                    f"• Zero Wait: Available Instantly Through Christmas & New Year's",
+                    f"• Direct Branded URL: manoftechllc.com/go/{bid}/",
+                ],
+                footer=f"Official Link: {item.get('url', f'https://manoftechllc.com/p/{bid}/')}",
+                bg_color=(20, 38, 34) if is_free else (15, 23, 42),
+                accent_color=(16, 185, 129) if is_free else (220, 38, 38),
+                inset_img=cov_im,
+            )
+
+        # Keep real cover first, insert realistic 3D tabletop shot second, keep spreads next, append formats & promo
+        ordered: list[str] = []
+        if existing:
+            ordered.append(existing[0])
+        if life_p.exists():
+            ordered.append(_rel(life_p))
+        ordered.extend(existing[1:])
+        for extra_p in (fmt_p, promo_p):
+            if extra_p.exists():
+                ordered.append(_rel(extra_p))
+        return list(dict.fromkeys(ordered))
 
     def _build_one(item: dict) -> tuple[str, list[str]]:
         bid = item["id"]
-        if bid in music_ids:
+        is_music = bid in music_ids
+        if is_music:
             gal = _build_music_album_gallery(item)
         elif bid in {
             "payhip-qicz7", "payhip-9h3ch", "payhip-kbrg6", "payhip-bwprs", "payhip-zpmh7",
@@ -1273,28 +1361,30 @@ def build_all_book_galleries(books: list[dict]) -> dict[str, list[str]]:
             pub_key = _map_item_to_kdp_key(item, pub_url_to_key)
             gal = _build_kdp_book_gallery(item, pub_key) if pub_key else []
 
-        # Ensure minimum 3 authentic unique cards/pages strictly scoped to this item_id
-        if len(gal) < 3:
-            need = 3 - len(gal)
-            for extra_i in range(need):
-                dst = ASSETS_BOOKS / f"{bid}-9{extra_i}-spec.webp"
-                card = _render_edition_card(
-                    dst,
-                    eyebrow=f"{item.get('category', 'Publication')} · {item.get('languageLabel', 'Global')}",
-                    title=item["title"],
-                    subtitle=item.get("subtitle", "") or item.get("format", "Digital Edition"),
-                    lines=[
-                        item.get("description", "")[:140],
-                        f"Format: {item.get('format', 'Digital Edition')}",
-                        f"Price: {item.get('priceLabel', 'Official Listing')}",
-                        f"Channel URL: {item.get('url', '')}",
-                    ],
-                    footer=f"manoftechllc.com/p/{bid}/ · Verified Publication",
-                    bg_color=(15, 23, 42) if extra_i == 0 else (30, 41, 59),
-                    accent_color=(29, 78, 216) if extra_i == 0 else (16, 185, 129),
-                )
-                if card and card not in gal:
-                    gal.append(card)
+        # Ensure every book/album/vault has >= 5 commercial Amazon A+ & realistic lifestyle assets
+        gal = _commercial_book_slides(item, gal, is_music=is_music)
+        while len(gal) < 5:
+            extra_i = len(gal)
+            dst = ASSETS_BOOKS / f"{bid}-9{extra_i}-spec.webp"
+            card = _render_edition_card(
+                dst,
+                eyebrow=f"{item.get('category', 'Publication')} · {item.get('languageLabel', 'Global')}",
+                title=item["title"],
+                subtitle=item.get("subtitle", "") or item.get("format", "Digital Edition"),
+                lines=[
+                    item.get("description", "")[:140],
+                    f"Format: {item.get('format', 'Digital Edition')}",
+                    f"Price: {item.get('priceLabel', 'Official Listing')}",
+                    f"Channel URL: {item.get('url', '')}",
+                ],
+                footer=f"manoftechllc.com/p/{bid}/ · Verified Publication",
+                bg_color=(15, 23, 42) if extra_i % 2 == 0 else (30, 41, 59),
+                accent_color=(29, 78, 216) if extra_i % 2 == 0 else (16, 185, 129),
+            )
+            if card and card not in gal:
+                gal.append(card)
+            else:
+                break
         return bid, list(dict.fromkeys(gal))
 
     galleries: dict[str, list[str]] = {}

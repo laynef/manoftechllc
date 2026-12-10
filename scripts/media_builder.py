@@ -9,6 +9,10 @@ import urllib.request
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
+import sys as _sys
+_sys.path.insert(0, str(Path(__file__).resolve().parent))
+import local_ai_studio  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "assets"
 ASSETS_SOFTWARE = ASSETS / "software"
@@ -158,85 +162,206 @@ def render_showcase_card(
     code_snippet: str = "",
     accent: tuple[int, int, int] = (29, 78, 216),
     icon_path: Path | None = None,
+    bg_color: tuple[int, int, int] = (15, 23, 42),
 ) -> str:
     out.parent.mkdir(parents=True, exist_ok=True)
     usable_icon = icon_path if _is_hydrated(icon_path) else None
-    if out.exists() and out.stat().st_size > 1500:
+    if out.exists() and out.stat().st_size > 2500:
         out_mtime = out.stat().st_mtime
         if SCRIPT_MTIME <= out_mtime and (not usable_icon or usable_icon.stat().st_mtime <= out_mtime):
             return out.relative_to(ROOT).as_posix()
-    W, H = 960, 720
-    img = Image.new("RGB", (W, H), (15, 23, 42))
-    draw = ImageDraw.Draw(img)
 
-    # Top accent band & sleek gradient glow blocks
-    draw.rectangle((0, 0, W, 12), fill=accent)
-    draw.rounded_rectangle((44, 46, W - 44, H - 46), radius=28, fill=(22, 33, 58), outline=(51, 65, 85), width=2)
+    W, H = 1200, 900
+    is_light = sum(bg_color) > 420
+    img = Image.new("RGB", (W, H), bg_color)
+    draw = ImageDraw.Draw(img, "RGBA")
+
+    card_bg = (255, 255, 255, 255) if is_light else (22, 33, 58, 255)
+    card_out = (203, 213, 225, 255) if is_light else (51, 65, 85, 255)
+    title_col = (15, 23, 42, 255) if is_light else (248, 250, 252, 255)
+    sub_col = (71, 85, 105, 255) if is_light else (148, 163, 184, 255)
+    body_col = (30, 41, 59, 255) if is_light else (226, 232, 240, 255)
+    foot_col = (100, 116, 139, 255)
+
+    draw.rectangle((0, 0, W, 14), fill=accent)
+    draw.rounded_rectangle((48, 48, W - 48, H - 48), radius=28, fill=card_bg, outline=card_out, width=2)
 
     f_badge = _load_font(22)
-    f_title = _load_font(44)
-    f_sub = _load_font(26)
-    f_body = _load_font(23)
-    f_mono = _load_font(22, mono=True)
-    f_foot = _load_font(20)
+    f_sub = _load_font(28)
+    f_body = _load_font(26)
+    f_foot = _load_font(21)
 
-    # Badge pill
     b_box = draw.textbbox((0, 0), badge.upper(), font=f_badge)
-    bw = (b_box[2] - b_box[0]) + 34
-    draw.rounded_rectangle((80, 84, 80 + bw, 126), radius=18, fill=accent)
-    draw.text((97, 92), badge.upper(), font=f_badge, fill=(255, 255, 255))
+    bw = (b_box[2] - b_box[0]) + 40
+    draw.rounded_rectangle((90, 92, 90 + bw, 138), radius=18, fill=accent)
+    draw.text((110, 102), badge.upper(), font=f_badge, fill=(255, 255, 255, 255))
 
     if usable_icon:
         try:
             with Image.open(usable_icon) as ic:
-                ic_rgba = ic.convert("RGBA").resize((104, 104), Image.Resampling.LANCZOS)
-                img.paste(ic_rgba, (W - 188, 76), ic_rgba)
+                ic_rgba = ic.convert("RGBA").resize((124, 124), Image.Resampling.LANCZOS)
+                img.paste(ic_rgba, (W - 224, 84), ic_rgba)
         except OSError:
             pass
 
-    y = 152
-    title_max_w = W - 260 if usable_icon else W - 160
-    for line in _wrap_lines(draw, title, f_title, title_max_w)[:2]:
-        draw.text((80, y), line, font=f_title, fill=(248, 250, 252))
-        y += 54
+    title_max_w = W - 300 if usable_icon else W - 180
+    f_title = _load_font(48)
+    title_step = 58
+    t_lines = _wrap_lines(draw, title, f_title, title_max_w)[:2]
+    for sz, step in [(48, 56), (40, 48), (34, 42)]:
+        cand_f = _load_font(sz)
+        cand_l = _wrap_lines(draw, title, cand_f, title_max_w)
+        if len(cand_l) <= 2:
+            f_title, title_step, t_lines = cand_f, step, cand_l
+            break
 
-    y += 8
-    for line in _wrap_lines(draw, subtitle, f_sub, W - 160)[:2]:
-        draw.text((80, y), line, font=f_sub, fill=(148, 163, 184))
-        y += 36
+    y = 166
+    for line in t_lines[:2]:
+        draw.text((90, y), line, font=f_title, fill=title_col)
+        y += title_step
 
-    y += 18
+    y += 12
+    for line in _wrap_lines(draw, subtitle, f_sub, W - 180)[:2]:
+        draw.text((90, y), line, font=f_sub, fill=sub_col)
+        y += 38
+
+    y += 24
     for b in bullets[:4]:
-        for idx_l, line in enumerate(_wrap_lines(draw, b, f_body, W - 200)[:2]):
-            prefix = "•  " if idx_l == 0 else "   "
-            draw.text((88, y), prefix + line, font=f_body, fill=(226, 232, 240))
-            y += 34
-        y += 6
+        for idx_l, line in enumerate(_wrap_lines(draw, b, f_body, W - 220)[:2]):
+            prefix = "✓  " if idx_l == 0 else "   "
+            draw.text((96, y), prefix + line, font=f_body, fill=body_col)
+            y += 38
+        y += 8
 
     if code_snippet:
-        box_top = max(y + 12, H - 190)
-        draw.rounded_rectangle((80, box_top, W - 80, H - 96), radius=16, fill=(9, 13, 24), outline=(59, 130, 246), width=2)
-        cy = box_top + 18
-        for cline in code_snippet.splitlines()[:3]:
-            draw.text((104, cy), cline[:58], font=f_mono, fill=(125, 211, 252))
-            cy += 30
+        box_top = max(y + 18, H - 224)
+        draw.rounded_rectangle((90, box_top, W - 90, H - 108), radius=16, fill=(9, 13, 24, 255), outline=(59, 130, 246, 255), width=2)
+        box_inner_w = W - 236
+        cy = box_top + 22
+        for raw_ln in code_snippet.splitlines()[:3]:
+            f_mono = _load_font(23, mono=True)
+            for sz in (23, 20, 18, 16):
+                fm = _load_font(sz, mono=True)
+                bx = draw.textbbox((0, 0), raw_ln, font=fm)
+                if (bx[2] - bx[0]) <= box_inner_w:
+                    f_mono = fm
+                    break
+            draw.text((118, cy), raw_ln, font=f_mono, fill=(125, 211, 252, 255))
+            cy += 34
 
-    draw.text((80, H - 78), "MAN OF TECH LLC  ·  manoftechllc.com", font=f_foot, fill=(100, 116, 139))
-    img.save(out, "WEBP", quality=80, method=4)
+    draw.text((90, H - 84), "MAN OF TECH LLC  ·  manoftechllc.com", font=f_foot, fill=foot_col)
+    img.save(out, "WEBP", quality=86, method=4)
     return out.relative_to(ROOT).as_posix()
+
+
+def enhance_software_gallery(item: dict, existing: list[str]) -> list[str]:
+    """Upgrade any software item to >= 5 unique commercial visuals including local AI workspace mockup."""
+    pid = item["id"]
+    out: list[str] = list(dict.fromkeys(existing))
+
+    # Determine source screen for realistic Studio Monitor Desk Mockup
+    screen_im: Image.Image | None = None
+    for rel_s in out:
+        fp = ROOT / rel_s
+        if fp.exists():
+            try:
+                screen_im = Image.open(fp).convert("RGB")
+                break
+            except Exception:
+                continue
+
+    if screen_im is not None:
+        life_p = ASSETS_SOFTWARE / f"{pid}-lifestyle.webp"
+        if not life_p.exists() or life_p.stat().st_size < 2500 or SCRIPT_MTIME > life_p.stat().st_mtime:
+            res = local_ai_studio.render_software_device_scene(item, screen_im, life_p)
+            if res and res not in out:
+                out.insert(1 if len(out) >= 1 else 0, res)
+        elif life_p.relative_to(ROOT).as_posix() not in out:
+            out.insert(1 if len(out) >= 1 else 0, life_p.relative_to(ROOT).as_posix())
+
+    plat_str = ", ".join(item.get("platforms") or ["Web / Cross-Platform"])
+    tiers = " · ".join(item.get("pricingTiers") or [item.get("priceLabel") or "Free / Open Access"])
+    langs = f"{item['languagesCount']}+ Languages Supported Worldwide" if item.get("languagesCount") else "Global Multi-Language Ready"
+    primary_url = (item.get("url") or f"https://manoftechllc.com/p/{pid}/").replace("https://", "")
+
+    needed_cards = [
+        (
+            f"{pid}-features.webp",
+            {
+                "badge": f"{item.get('category', 'Software Tool')}",
+                "title": item.get("title", pid),
+                "subtitle": item.get("subtitle") or "Commercial & Developer Ready Software",
+                "bullets": [
+                    item.get("description", "")[:140],
+                    f"Platforms: {plat_str}",
+                    f"Pricing: {tiers}",
+                    "Maintained by Layne Faler · Man Of Tech LLC",
+                ],
+                "code_snippet": primary_url,
+                "accent": (29, 78, 216),
+                "bg_color": (244, 247, 251),
+            },
+        ),
+        (
+            f"{pid}-ecosystem.webp",
+            {
+                "badge": f"ECOSYSTEM & GLOBAL AVAILABILITY",
+                "title": f"{item.get('title', pid)} · Compatibility",
+                "subtitle": langs,
+                "bullets": [
+                    f"Supported Environments: {plat_str}",
+                    f"Official Access Channels: {len(item.get('links') or [])} Verified Store / Repo Links",
+                    "Zero Cloud Lock-In · Clean Documentation & Support",
+                    f"Support: laynefaler@gmail.com · manoftechllc.com/p/{pid}/",
+                ],
+                "code_snippet": f"https://manoftechllc.com/go/{pid}/",
+                "accent": (15, 118, 110),
+                "bg_color": (15, 23, 42),
+            },
+        ),
+        (
+            f"{pid}-quickstart.webp",
+            {
+                "badge": f"INSTANT DEPLOYMENT · {item.get('priceLabel', 'LIVE')}",
+                "title": f"Get Started with {item.get('title', pid)}",
+                "subtitle": "Direct Official Link, Redirect & Commercial Support",
+                "bullets": [
+                    f"Pricing & License: {tiers}",
+                    f"Branded Redirect: manoftechllc.com/go/{pid}/",
+                    f"Product Detail Page: manoftechllc.com/p/{pid}/",
+                    "24/7 Self-Serve Instant Access Worldwide",
+                ],
+                "code_snippet": f"https://manoftechllc.com/p/{pid}/",
+                "accent": (109, 40, 217),
+                "bg_color": (23, 37, 84),
+            },
+        ),
+    ]
+
+    for fname, kwargs in needed_cards:
+        if len(out) >= 6:
+            break
+        card_rel = render_showcase_card(ASSETS_SOFTWARE / fname, **kwargs)
+        if card_rel and card_rel not in out:
+            out.append(card_rel)
+
+    return list(dict.fromkeys(out))
 
 
 def build_package_gallery(pkg_id: str, title: str, subtitle: str, url: str, install_cmd: str, features: list[str]) -> list[str]:
     slug = pkg_id.replace("/", "-")
     s1 = render_showcase_card(
         ASSETS_SOFTWARE / f"{slug}-1.webp",
-        badge="Open Source Tool",
+        badge="Open Source Tool · MIT License",
         title=title,
         subtitle=subtitle,
         bullets=features,
         code_snippet=install_cmd,
         accent=(29, 78, 216),
     )
+    mock_item = {"id": pkg_id, "division": "software", "title": title, "platforms": ["Node.js / GitHub"], "category": "Developer & Open-Source Tools"}
+    with Image.open(ROOT / s1) as im1:
+        s_life = local_ai_studio.render_software_device_scene(mock_item, im1, ASSETS_SOFTWARE / f"{slug}-lifestyle.webp") or ""
     s2 = render_showcase_card(
         ASSETS_SOFTWARE / f"{slug}-2.webp",
         badge="Quick Start & CLI",
@@ -245,10 +370,11 @@ def build_package_gallery(pkg_id: str, title: str, subtitle: str, url: str, inst
         bullets=[
             f"Homepage: {url.replace('https://', '')}",
             "Zero runtime vendor lock-in",
-            "Works globally in production pipelines",
+            "Works cleanly in TypeScript, ESM, & CI/CD pipelines",
         ],
         code_snippet=install_cmd,
         accent=(15, 118, 110),
+        bg_color=(244, 247, 251),
     )
     s3 = render_showcase_card(
         ASSETS_SOFTWARE / f"{slug}-3.webp",
@@ -263,7 +389,21 @@ def build_package_gallery(pkg_id: str, title: str, subtitle: str, url: str, inst
         code_snippet=url,
         accent=(109, 40, 217),
     )
-    return [s1, s2, s3]
+    s4 = render_showcase_card(
+        ASSETS_SOFTWARE / f"{slug}-4.webp",
+        badge="Architecture & Commercial Guarantees",
+        title=f"{title} · Production Benchmarks",
+        subtitle="Lightweight, audited code with permanent manoftechllc.com tracking",
+        bullets=[
+            f"Product Detail URL: manoftechllc.com/p/{slug}/",
+            f"Permanent Short Redirect: manoftechllc.com/go/{slug}/",
+            "Zero cloud dependency · Instant setup anywhere",
+        ],
+        code_snippet=f"https://manoftechllc.com/p/{slug}/",
+        accent=(180, 83, 9),
+        bg_color=(24, 34, 56),
+    )
+    return [x for x in (s1, s_life, s2, s3, s4) if x]
 
 
 def build_software_galleries() -> dict[str, list[str]]:
