@@ -8,11 +8,33 @@ import html
 import json
 import re
 import shutil
+import sys
 from pathlib import Path
 from typing import Callable
 
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from build_pages import atomic_write_text  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 DOMAIN = "https://manoftechllc.com"
+
+
+def _image_dimensions(rel_path: str, cache: dict[str, tuple[int, int]]) -> tuple[int, int]:
+    if rel_path in cache:
+        return cache[rel_path]
+    fp = ROOT / rel_path
+    dims = (1200, 900)
+    if fp.exists():
+        try:
+            with Image.open(fp) as im:
+                if im.width > 0 and im.height > 0:
+                    dims = (int(im.width), int(im.height))
+        except Exception:
+            pass
+    cache[rel_path] = dims
+    return dims
 
 AMAZON_DOMAINS = {
     "US": "amazon.com", "CA": "amazon.ca", "MX": "amazon.com.mx", "BR": "amazon.com.br",
@@ -90,7 +112,7 @@ def _write_redirect_page(slug: str, target_url: str, title: str, *, asin: str = 
 </body>
 </html>
 """
-    (out_dir / "index.html").write_text(doc, encoding="utf-8")
+    atomic_write_text(out_dir / "index.html", doc)
     return f"{DOMAIN}/go/{slug}/"
 
 
@@ -100,33 +122,62 @@ def _build_product_detail_html(
     page_shell: Callable[..., str],
     catalog_updated_at: str = "",
     family_variants: list[dict] | None = None,
+    img_dim_cache: dict[str, tuple[int, int]] | None = None,
 ) -> str:
     pid = item["id"]
     title = item["title"]
     esc_title = html.escape(title)
     desc = item.get("description") or f"{title} by Man Of Tech LLC."
-    esc_desc = html.escape(desc[:280])
+    meta_desc = desc[:280]
     gallery = item.get("gallery") or ([item["image"]] if item.get("image") else [])
     primary_img = gallery[0] if gallery else "assets/studio/shop_hero_banner.webp"
     og_img_url = f"{DOMAIN}/{primary_img}"
-
-    extra_head = "\n  ".join([
-        f'<meta property="og:image" content="{html.escape(og_img_url, quote=True)}">',
-        '<meta name="twitter:card" content="summary_large_image">',
-        f'<meta name="twitter:image" content="{html.escape(og_img_url, quote=True)}">',
-    ])
+    img_w, img_h = _image_dimensions(primary_img, img_dim_cache if img_dim_cache is not None else {})
 
     price_usd = float(item.get("priceUsd") or 0)
     price_disp = item.get("priceLabel") or ("Free" if price_usd <= 0 else f"${price_usd:,.2f} USD")
+    is_preorder = item.get("status") == "phase2_upcoming"
+    og_avail = "preorder" if is_preorder else "instock"
+    if item.get("isDigital") or item.get("division") == "books":
+        avail_label = "Instant Digital Download"
+    elif is_preorder:
+        avail_label = "Upcoming Release"
+    elif item.get("filamentKey") == "white_pla":
+        avail_label = "In Stock · White PLA (Loaded Now)"
+    elif item.get("filament"):
+        avail_label = f"In Stock · {item['filament']}"
+    else:
+        avail_label = "In Stock"
 
-    # JSON-LD Product Schema
+    extra_head_parts = [
+        f'<link rel="preload" as="image" href="../../{html.escape(primary_img, quote=True)}" fetchpriority="high">',
+        '<meta property="og:brand" content="Man Of Tech LLC">',
+        '<meta property="product:brand" content="Man Of Tech LLC">',
+        f'<meta property="product:category" content="{html.escape(str(item.get("category") or "Products"), quote=True)}">',
+        '<meta property="product:condition" content="new">',
+        f'<meta property="product:availability" content="{og_avail}">',
+        f'<meta property="product:price:amount" content="{price_usd:.2f}">',
+        '<meta property="product:price:currency" content="USD">',
+        f'<meta property="product:retailer_item_id" content="{html.escape(str(item.get("sku") or pid), quote=True)}">',
+        '<meta name="twitter:label1" content="Price">',
+        f'<meta name="twitter:data1" content="{html.escape(price_disp, quote=True)}">',
+        '<meta name="twitter:label2" content="Availability">',
+        f'<meta name="twitter:data2" content="{html.escape(avail_label, quote=True)}">',
+    ]
+    if item.get("filament"):
+        extra_head_parts.append(f'<meta property="product:material" content="{html.escape(str(item["filament"]), quote=True)}">')
+    extra_head = "\n  ".join(extra_head_parts)
+
+    # Rich Schema.org JSON-LD Graph (Product + BreadcrumbList)
     is_digital_item = bool(item.get("isDigital")) or item.get("division") == "books" or (price_usd > 0 and item.get("division") == "software")
     offer_obj: dict[str, object] = {
         "@type": "Offer",
         "priceCurrency": "USD",
         "price": f"{price_usd:.2f}",
         "priceValidUntil": "2027-12-31",
-        "availability": "https://schema.org/InStock" if item.get("status") != "phase2_upcoming" else "https://schema.org/PreOrder",
+        "availability": "https://schema.org/PreOrder" if is_preorder else "https://schema.org/InStock",
+        "itemCondition": "https://schema.org/NewCondition",
+        "seller": {"@type": "Organization", "name": "Man Of Tech LLC", "url": f"{DOMAIN}/"},
         "url": link_record["markets"][0]["targetUrl"] if link_record["markets"] else f"{DOMAIN}/p/{pid}/",
         "hasMerchantReturnPolicy": (
             {
@@ -158,20 +209,81 @@ def _build_product_detail_html(
                 "transitTime": {"@type": "QuantitativeValue", "minValue": 2, "maxValue": 5, "unitCode": "DAY"},
             },
         }
-    schema_obj = {
-        "@context": "https://schema.org",
+    kw_tokens = list(
+        dict.fromkeys(
+            tok
+            for tok in [
+                title,
+                str(item.get("sku") or ""),
+                str(item.get("category") or ""),
+                str(item.get("division") or ""),
+                str(item.get("filament") or ""),
+                str(item.get("platform") or ""),
+                str(item.get("languageLabel") or ""),
+                *(str(t) for t in (item.get("tags") or [])),
+                *(str(p) for p in (item.get("platforms") or [])),
+                "Man Of Tech LLC",
+            ]
+            if tok and tok.strip()
+        )
+    )
+    add_props: list[dict] = []
+    for prop_key, prop_name in (
+        ("dims", "Dimensions"),
+        ("filament", "Material"),
+        ("format", "Format"),
+        ("languageLabel", "Edition Language"),
+        ("platform", "Platform"),
+    ):
+        if item.get(prop_key):
+            add_props.append({"@type": "PropertyValue", "name": prop_name, "value": str(item[prop_key])})
+
+    product_node: dict[str, object] = {
         "@type": "Product",
+        "@id": f"{DOMAIN}/p/{pid}/#product",
         "name": title,
         "description": desc,
         "image": [f"{DOMAIN}/{g}" for g in gallery],
         "brand": {"@type": "Brand", "name": "Man Of Tech LLC"},
+        "manufacturer": {"@type": "Organization", "name": "Man Of Tech LLC", "url": f"{DOMAIN}/"},
         "category": item.get("category", "Products"),
+        "itemCondition": "https://schema.org/NewCondition",
+        "keywords": ", ".join(kw_tokens[:14]),
         "url": f"{DOMAIN}/p/{pid}/",
         "offers": offer_obj,
     }
     if item.get("sku"):
-        schema_obj["sku"] = item["sku"]
-    schema_json = json.dumps(schema_obj, ensure_ascii=False).replace("</", "<\\/")
+        product_node["sku"] = item["sku"]
+        product_node["mpn"] = item["sku"]
+    else:
+        product_node["sku"] = pid
+    if item.get("language") and item["language"] != "multi":
+        product_node["inLanguage"] = item["language"]
+    if item.get("filament"):
+        product_node["material"] = item["filament"]
+    if item.get("grams") and float(item.get("grams") or 0) > 0:
+        product_node["weight"] = {"@type": "QuantitativeValue", "value": float(item["grams"]), "unitCode": "GRM"}
+    if add_props:
+        product_node["additionalProperty"] = add_props
+    if item.get("designFamily") and len(family_variants or []) > 1:
+        product_node["inProductGroupWithID"] = str(item["designFamily"])
+
+    div_slug = str(item.get("division") or "all")
+    div_label = div_slug.title() if div_slug else "Catalog"
+    schema_obj = {
+        "@context": "https://schema.org",
+        "@graph": [
+            product_node,
+            {
+                "@type": "BreadcrumbList",
+                "itemListElement": [
+                    {"@type": "ListItem", "position": 1, "name": "All Products", "item": f"{DOMAIN}/"},
+                    {"@type": "ListItem", "position": 2, "name": div_label, "item": f"{DOMAIN}/#{div_slug}"},
+                    {"@type": "ListItem", "position": 3, "name": title, "item": f"{DOMAIN}/p/{pid}/"},
+                ],
+            },
+        ],
+    }
 
     specs: list[tuple[str, str]] = [
         ("Division", item.get("division", "").title()),
@@ -297,7 +409,7 @@ def _build_product_detail_html(
     <article class="product-detail-shell">
       <div class="product-detail-top">
         <div id="product-gallery-mount">
-          <img src="../../{html.escape(primary_img, quote=True)}" alt="{esc_title}" width="800" height="500" style="width:100%;height:auto;border-radius:0.625rem;">
+          <img src="../../{html.escape(primary_img, quote=True)}" alt="{esc_title}" width="{img_w}" height="{img_h}" fetchpriority="high" style="width:100%;height:auto;border-radius:0.625rem;">
         </div>
 
         <div class="product-detail-summary">
@@ -366,18 +478,24 @@ def _build_product_detail_html(
     </article>
 
     <script type="application/json" id="product-json-data">{product_payload}</script>
-    <script type="application/ld+json">{schema_json}</script>
   </main>
 """
     return page_shell(
-        title=f"{esc_title} | Man Of Tech LLC",
-        description=esc_desc,
+        title=f"{title} | Man Of Tech LLC",
+        description=meta_desc,
         canonical=f"/p/{pid}/",
         active_nav="home",
         prefix="../../",
         body_html=body,
         script_entry=f"import {{ initProductPage }} from '../../js/product.js'; initProductPage({json.dumps(pid)}, '../../');",
         extra_head=extra_head,
+        og_type="product",
+        og_image=og_img_url,
+        og_image_alt=f"{title} — Man Of Tech LLC",
+        og_image_width=img_w,
+        og_image_height=img_h,
+        keywords=", ".join(kw_tokens[:12]),
+        json_ld=schema_obj,
     )
 
 
@@ -414,41 +532,63 @@ def build_markets_page(prefix: str, counts: dict, page_shell: Callable[..., str]
     </article>
   </main>
 """
+    markets_ld = {
+        "@context": "https://schema.org",
+        "@graph": [
+            {
+                "@type": "CollectionPage",
+                "url": f"{DOMAIN}/markets/",
+                "name": "All Product Detail Pages, Market URLs & Redirects | Man Of Tech LLC",
+                "description": f"Complete directory of {counts['total']} verified Man Of Tech LLC product pages, marketplace checkout links, and branded redirect URLs.",
+                "inLanguage": "en",
+                "mainEntity": {"@type": "ItemList", "numberOfItems": counts["total"]},
+            },
+            {
+                "@type": "BreadcrumbList",
+                "itemListElement": [
+                    {"@type": "ListItem", "position": 1, "name": "All Products", "item": f"{DOMAIN}/"},
+                    {"@type": "ListItem", "position": 2, "name": "Markets Directory", "item": f"{DOMAIN}/markets/"},
+                ],
+            },
+        ],
+    }
     return page_shell(
         title="All Product Detail Pages, Market URLs & Redirects | Man Of Tech LLC",
-        description="Searchable index of all Man Of Tech LLC product detail pages, marketplace URLs, and short branded redirect links.",
+        description=f"Searchable directory of all {counts['total']} Man Of Tech LLC product detail pages, Stripe & marketplace checkout URLs, and branded /go/ redirect links.",
         canonical="/markets/",
         active_nav="home",
         prefix=prefix,
         body_html=body,
         script_entry=f"import {{ initMarketsDirectory }} from '{prefix}js/markets.js'; initMarketsDirectory('{prefix}');",
+        keywords="Man Of Tech LLC directory, product URLs, Stripe checkout links, Payhip books, Books2Read, 3D print SKUs, branded redirects",
+        json_ld=markets_ld,
     )
 
 
-def _clear_dir(path: Path) -> None:
-    if not path.exists():
+def _prune_stale_subdirs(parent: Path, valid_names: set[str]) -> None:
+    if not parent.is_dir():
         return
-    shutil.rmtree(path, ignore_errors=True)
-    if path.exists():
-        for child in list(path.iterdir()):
-            if child.name == ".DS_Store":
-                continue
-            if child.is_dir():
-                shutil.rmtree(child, ignore_errors=True)
-            else:
-                try:
-                    child.unlink()
-                except OSError:
-                    pass
+    for child in list(parent.iterdir()):
+        if child.name == ".DS_Store" or child.name in valid_names:
+            continue
+        if child.is_dir():
+            shutil.rmtree(child, ignore_errors=True)
+        else:
+            try:
+                child.unlink()
+            except OSError:
+                pass
 
 
 def generate_all_routes(catalog: dict, page_shell: Callable[..., str]) -> None:
     p_root = ROOT / "p"
     go_root = ROOT / "go"
-    _clear_dir(p_root)
-    _clear_dir(go_root)
     p_root.mkdir(parents=True, exist_ok=True)
     go_root.mkdir(parents=True, exist_ok=True)
+
+    img_dim_cache: dict[str, tuple[int, int]] = {}
+    valid_p_ids: set[str] = set()
+    lastmod_day = str(catalog.get("updatedAt") or "2026-12-11")[:10]
 
     all_items = [
         *catalog.get("software", []),
@@ -466,13 +606,21 @@ def generate_all_routes(catalog: dict, page_shell: Callable[..., str]) -> None:
 
     link_records: list[dict] = []
     used_redirect_slugs: set[str] = set()
-    sitemap_urls: list[tuple[str, str]] = [
-        (f"{DOMAIN}/", "1.0"),
-        (f"{DOMAIN}/markets/", "0.9"),
-        (f"{DOMAIN}/support/", "0.8"),
-        (f"{DOMAIN}/privacy/", "0.8"),
-        (f"{DOMAIN}/terms/", "0.8"),
-        (f"{DOMAIN}/refunds/", "0.7"),
+    sitemap_entries: list[tuple[str, str, str, list[tuple[str, str]]]] = [
+        (
+            f"{DOMAIN}/",
+            "1.0",
+            "daily",
+            [
+                (f"{DOMAIN}/assets/studio/social_promo_card.jpg", "Man Of Tech LLC Official Catalog"),
+                (f"{DOMAIN}/assets/studio/shop_hero_banner.webp", "Man Of Tech LLC Storefront"),
+            ],
+        ),
+        (f"{DOMAIN}/markets/", "0.9", "daily", []),
+        (f"{DOMAIN}/support/", "0.8", "monthly", []),
+        (f"{DOMAIN}/privacy/", "0.8", "monthly", []),
+        (f"{DOMAIN}/terms/", "0.8", "monthly", []),
+        (f"{DOMAIN}/refunds/", "0.7", "monthly", []),
     ]
 
     for item in all_items:
@@ -555,12 +703,21 @@ def generate_all_routes(catalog: dict, page_shell: Callable[..., str]) -> None:
         # Product detail page /p/<id>/index.html
         p_dir = p_root / pid
         p_dir.mkdir(parents=True, exist_ok=True)
+        valid_p_ids.add(pid)
         fam_vars = variants_by_family.get(str(item.get("designFamily") or ""), [])
-        (p_dir / "index.html").write_text(
-            _build_product_detail_html(item, rec, page_shell, str(catalog.get("updatedAt") or ""), fam_vars),
-            encoding="utf-8",
+        _atomic_write_text(
+            p_dir / "index.html",
+            _build_product_detail_html(
+                item,
+                rec,
+                page_shell,
+                str(catalog.get("updatedAt") or ""),
+                fam_vars,
+                img_dim_cache=img_dim_cache,
+            ),
         )
-        sitemap_urls.append((f"{DOMAIN}/p/{pid}/", "0.8"))
+        sm_imgs = [(f"{DOMAIN}/{g}", item["title"]) for g in (item.get("gallery") or [])[:8]]
+        sitemap_entries.append((f"{DOMAIN}/p/{pid}/", "0.8", "weekly", sm_imgs))
 
     # Branded flagship campaign redirects
     promo_targets = [
@@ -604,11 +761,16 @@ def generate_all_routes(catalog: dict, page_shell: Callable[..., str]) -> None:
     # /markets/ directory page
     markets_dir = ROOT / "markets"
     markets_dir.mkdir(parents=True, exist_ok=True)
-    (markets_dir / "index.html").write_text(build_markets_page("../", catalog["counts"], page_shell), encoding="utf-8")
-    (ROOT / "markets.html").write_text(build_markets_page("", catalog["counts"], page_shell), encoding="utf-8")
+    _atomic_write_text(markets_dir / "index.html", build_markets_page("../", catalog["counts"], page_shell))
+    _atomic_write_text(ROOT / "markets.html", build_markets_page("", catalog["counts"], page_shell))
+
+    # Remove only stale /p/ and /go/ directories after atomic replacement is finished
+    _prune_stale_subdirs(p_root, valid_p_ids)
+    _prune_stale_subdirs(go_root, used_redirect_slugs)
 
     # Machine-readable links JSON
-    (ROOT / "data" / "links.json").write_text(
+    _atomic_write_text(
+        ROOT / "data" / "links.json",
         json.dumps(
             {
                 "updatedAt": catalog.get("updatedAt"),
@@ -623,16 +785,23 @@ def generate_all_routes(catalog: dict, page_shell: Callable[..., str]) -> None:
             ensure_ascii=False,
             separators=(",", ":"),
         ),
-        encoding="utf-8",
     )
 
-    # Full XML Sitemap
-    sm_rows = "\n".join(
-        f"  <url><loc>{html.escape(loc)}</loc><priority>{prio}</priority></url>"
-        for loc, prio in sitemap_urls
-    )
-    (ROOT / "sitemap.xml").write_text(
-        f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{sm_rows}\n</urlset>\n',
-        encoding="utf-8",
+    # Full XML Sitemap with Image Extensions
+    sm_rows_list: list[str] = []
+    for loc, prio, freq, imgs in sitemap_entries:
+        img_xml = "".join(
+            f"<image:image><image:loc>{html.escape(il)}</image:loc><image:title>{html.escape(it)}</image:title></image:image>"
+            for il, it in imgs
+        )
+        sm_rows_list.append(
+            f"  <url><loc>{html.escape(loc)}</loc><lastmod>{html.escape(lastmod_day)}</lastmod><changefreq>{freq}</changefreq><priority>{prio}</priority>{img_xml}</url>"
+        )
+    sm_rows = "\n".join(sm_rows_list)
+    _atomic_write_text(
+        ROOT / "sitemap.xml",
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n'
+        f"{sm_rows}\n</urlset>\n",
     )
     print(f"Generated {len(link_records)} product pages (/p/), {len(used_redirect_slugs)} redirects (/go/), /markets/, and data/links.json")

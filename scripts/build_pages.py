@@ -3,14 +3,114 @@
 
 from __future__ import annotations
 
+import html
 import json
+import os
 import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG_PATH = ROOT / "data" / "catalog.json"
+DOMAIN = "https://manoftechllc.com"
 ASSET_VERSION = "20261209"
 GA_MEASUREMENT_ID = "G-W7C7J6R4MB"
+
+DEFAULT_OG_IMAGE = f"{DOMAIN}/assets/studio/social_promo_card.jpg"
+DEFAULT_OG_ALT = "Man Of Tech LLC showcase featuring ForgeLayer Studio architectural 3D prints, Local Keep AI tools, and Christian libraries"
+DEFAULT_KEYWORDS = (
+    "Man Of Tech LLC, Layne Faler, Local Keep AI, ForgeLayer Studio, A Follower of Christ, "
+    "3D printed hardware, Gridfinity, IKEA Skadis, Christian books, Bibles, Chrome extensions, developer tools"
+)
+ORG_SAME_AS = [
+    "https://localkeep.ai",
+    "https://www.bibletrumper.net/",
+    "https://github.com/laynef/manoftechllc",
+    "https://apps.apple.com/us/app/local-keep-ai/id6766969757?uo=4",
+    "https://play.google.com/store/apps/details?id=org.fireinvestments.prod",
+]
+
+
+def atomic_write_text(target: Path, content: str, *, encoding: str = "utf-8") -> None:
+    """Write text into a PID-scoped temp file in target.parent and swap atomically."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_name(f".{target.name}.{os.getpid()}.tmp")
+    try:
+        tmp.write_text(content, encoding=encoding)
+        os.replace(tmp, target)
+    except Exception:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def json_ld_script(payload: dict) -> str:
+    raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    return f'<script type="application/ld+json">{raw}</script>'
+
+
+def _clean_text(val: str) -> str:
+    return " ".join(html.unescape(str(val or "")).split())
+
+
+def _breadcrumb_node(items: list[tuple[str, str]]) -> dict:
+    return {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+            {
+                "@type": "ListItem",
+                "position": idx,
+                "name": name,
+                "item": url if url.startswith("http") else f"{DOMAIN}{url}",
+            }
+            for idx, (name, url) in enumerate(items, start=1)
+        ],
+    }
+
+
+def _organization_node() -> dict:
+    return {
+        "@type": "Organization",
+        "@id": f"{DOMAIN}/#organization",
+        "name": "Man Of Tech LLC",
+        "alternateName": ["Local Keep AI", "ForgeLayer Studio", "A Follower of Christ"],
+        "url": f"{DOMAIN}/",
+        "logo": {
+            "@type": "ImageObject",
+            "url": f"{DOMAIN}/assets/brand/logo.svg",
+        },
+        "image": DEFAULT_OG_IMAGE,
+        "founder": {"@type": "Person", "name": "Layne Faler"},
+        "email": "laynefaler@gmail.com",
+        "telephone": "+1-669-649-8725",
+        "address": {
+            "@type": "PostalAddress",
+            "streetAddress": "611 N Occidental Boulevard, Apt 9",
+            "addressLocality": "Los Angeles",
+            "addressRegion": "CA",
+            "postalCode": "90026",
+            "addressCountry": "US",
+        },
+        "contactPoint": [
+            {
+                "@type": "ContactPoint",
+                "contactType": "customer support",
+                "email": "laynefaler@gmail.com",
+                "telephone": "+1-669-649-8725",
+                "availableLanguage": ["English"],
+            }
+        ],
+        "sameAs": ORG_SAME_AS,
+    }
+
+
+def _image_mime(url: str) -> str:
+    low = url.lower().split("?")[0]
+    if low.endswith(".png"):
+        return "image/png"
+    if low.endswith((".jpg", ".jpeg")):
+        return "image/jpeg"
+    if low.endswith(".svg"):
+        return "image/svg+xml"
+    return "image/webp"
 
 
 def page_shell(
@@ -23,12 +123,38 @@ def page_shell(
     body_html: str,
     script_entry: str,
     extra_head: str = "",
+    og_type: str = "website",
+    og_image: str = DEFAULT_OG_IMAGE,
+    og_image_alt: str = DEFAULT_OG_ALT,
+    og_image_width: int = 1200,
+    og_image_height: int = 630,
+    robots: str = "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1",
+    keywords: str = DEFAULT_KEYWORDS,
+    json_ld: dict | None = None,
 ) -> str:
     def nav_attr(key: str) -> str:
         return ' aria-current="page"' if active_nav == key else ""
 
     v = ASSET_VERSION
     versioned_script = re.sub(r"\.js(['\"])", rf".js?v={v}\1", script_entry)
+
+    clean_title = _clean_text(title)
+    clean_desc = _clean_text(description)
+    clean_keywords = _clean_text(keywords)
+    clean_alt = _clean_text(og_image_alt) or clean_title
+
+    title_text = html.escape(clean_title, quote=False)
+    attr_title = html.escape(clean_title, quote=True)
+    attr_desc = html.escape(clean_desc, quote=True)
+    attr_keywords = html.escape(clean_keywords, quote=True)
+    attr_robots = html.escape(robots, quote=True)
+    canon_url = canonical if canonical.startswith("http") else f"{DOMAIN}{canonical}"
+    attr_canon = html.escape(canon_url, quote=True)
+    og_img_abs = og_image if og_image.startswith("http") else f"{DOMAIN}/{og_image.lstrip('/')}"
+    attr_og_img = html.escape(og_img_abs, quote=True)
+    attr_og_alt = html.escape(clean_alt, quote=True)
+    og_mime = _image_mime(og_img_abs)
+    schema_tag = f"\n  {json_ld_script(json_ld)}" if json_ld else ""
 
     return f"""<!DOCTYPE html>
 <html lang="en" dir="ltr">
@@ -37,17 +163,43 @@ def page_shell(
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
   <meta name="theme-color" content="#1d4ed8">
-  <title>{title}</title>
-  <meta name="description" content="{description}">
-  <link rel="canonical" href="https://manoftechllc.com{canonical}">
+  <meta name="color-scheme" content="light">
+  <meta name="format-detection" content="telephone=no">
+  <title>{title_text}</title>
+  <meta name="description" content="{attr_desc}">
+  <meta name="keywords" content="{attr_keywords}">
+  <meta name="author" content="Layne Faler, Man Of Tech LLC">
+  <meta name="publisher" content="Man Of Tech LLC">
+  <meta name="robots" content="{attr_robots}">
+  <meta name="application-name" content="Man Of Tech LLC">
+  <meta name="apple-mobile-web-app-title" content="Man Of Tech">
+  <link rel="canonical" href="{attr_canon}">
+  <link rel="alternate" hreflang="x-default" href="{attr_canon}">
+  <link rel="alternate" hreflang="en" href="{attr_canon}">
   <link rel="icon" type="image/svg+xml" href="{prefix}assets/brand/logo.svg">
+  <link rel="icon" type="image/png" sizes="192x192" href="{prefix}assets/brand/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="{prefix}assets/brand/apple-touch-icon.png">
   <link rel="manifest" href="{prefix}site.webmanifest">
-  <meta property="og:type" content="website">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:type" content="{html.escape(og_type, quote=True)}">
   <meta property="og:site_name" content="Man Of Tech LLC">
-  <meta property="og:title" content="{title}">
-  <meta property="og:description" content="{description}">
-  <meta property="og:url" content="https://manoftechllc.com{canonical}">
-  {extra_head}
+  <meta property="og:title" content="{attr_title}">
+  <meta property="og:description" content="{attr_desc}">
+  <meta property="og:url" content="{attr_canon}">
+  <meta property="og:image" content="{attr_og_img}">
+  <meta property="og:image:secure_url" content="{attr_og_img}">
+  <meta property="og:image:type" content="{og_mime}">
+  <meta property="og:image:width" content="{int(og_image_width)}">
+  <meta property="og:image:height" content="{int(og_image_height)}">
+  <meta property="og:image:alt" content="{attr_og_alt}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:domain" content="manoftechllc.com">
+  <meta name="twitter:url" content="{attr_canon}">
+  <meta name="twitter:title" content="{attr_title}">
+  <meta name="twitter:description" content="{attr_desc}">
+  <meta name="twitter:image" content="{attr_og_img}">
+  <meta name="twitter:image:alt" content="{attr_og_alt}">
+  {extra_head}{schema_tag}
   <script async src="https://www.googletagmanager.com/gtag/js?id={GA_MEASUREMENT_ID}"></script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -320,14 +472,61 @@ def build_home(counts: dict) -> str:
     </form>
   </dialog>
 """
+    title = "Man Of Tech LLC | Software, AI Tools, Books & Architectural 3D Prints"
+    desc = (
+        f"Official global product storefront for Man Of Tech LLC (Layne Faler): "
+        f"{counts['software']} software & AI tools, {counts['books']} live digital books, albums & graphic Bible vaults, "
+        f"and {counts['prints']} architectural 3D printed hardware products & kits."
+    )
+    home_ld = {
+        "@context": "https://schema.org",
+        "@graph": [
+            _organization_node(),
+            {
+                "@type": "WebSite",
+                "@id": f"{DOMAIN}/#website",
+                "url": f"{DOMAIN}/",
+                "name": "Man Of Tech LLC",
+                "description": desc,
+                "inLanguage": "en",
+                "publisher": {"@id": f"{DOMAIN}/#organization"},
+                "potentialAction": {
+                    "@type": "SearchAction",
+                    "target": {
+                        "@type": "EntryPoint",
+                        "urlTemplate": f"{DOMAIN}/?q={{search_term_string}}#catalog",
+                    },
+                    "query-input": "required name=search_term_string",
+                },
+            },
+            {
+                "@type": "CollectionPage",
+                "@id": f"{DOMAIN}/#webpage",
+                "url": f"{DOMAIN}/",
+                "name": title,
+                "description": desc,
+                "inLanguage": "en",
+                "isPartOf": {"@id": f"{DOMAIN}/#website"},
+                "about": {"@id": f"{DOMAIN}/#organization"},
+                "primaryImageOfPage": {"@type": "ImageObject", "url": DEFAULT_OG_IMAGE, "width": 1280, "height": 714},
+                "mainEntity": {
+                    "@type": "ItemList",
+                    "name": "Man Of Tech LLC Complete Storefront Catalog",
+                    "numberOfItems": counts.get("total", counts["software"] + counts["books"] + counts["prints"]),
+                },
+            },
+        ],
+    }
     return page_shell(
-        title="Man Of Tech LLC | Software, AI Tools, Books & Architectural 3D Prints",
-        description=f"Official global product storefront for Man Of Tech LLC (Layne Faler): {counts['software']} software & AI tools, {counts['books']} live digital books, albums & graphic Bible vaults, and {counts['prints']} architectural 3D printed hardware products & kits.",
+        title=title,
+        description=desc,
         canonical="/",
         active_nav="home",
         prefix="",
         body_html=body,
         script_entry="import { initStorefront } from './js/storefront.js'; initStorefront('');",
+        extra_head='<link rel="preload" as="image" href="assets/studio/shop_hero_banner.webp" fetchpriority="high">',
+        json_ld=home_ld,
     )
 
 
@@ -424,6 +623,21 @@ def build_support(prefix: str) -> str:
     </article>
   </main>
 """
+    support_ld = {
+        "@context": "https://schema.org",
+        "@graph": [
+            _organization_node(),
+            {
+                "@type": "ContactPage",
+                "url": f"{DOMAIN}/support/",
+                "name": "Customer Support | Man Of Tech LLC",
+                "description": "Customer support contact details, billing assistance, order delivery help, and support request form for Man Of Tech LLC.",
+                "inLanguage": "en",
+                "mainEntity": {"@id": f"{DOMAIN}/#organization"},
+            },
+            _breadcrumb_node([("Home", "/"), ("Customer Support", "/support/")]),
+        ],
+    }
     return page_shell(
         title="Customer Support | Man Of Tech LLC",
         description="Customer support contact details, billing assistance, order delivery help, and support request form for Man Of Tech LLC.",
@@ -432,6 +646,8 @@ def build_support(prefix: str) -> str:
         prefix=prefix,
         body_html=body,
         script_entry=f"import {{ initSecondaryPage }} from '{prefix}js/secondary.js'; initSecondaryPage();",
+        keywords="Man Of Tech LLC support, Local Keep AI billing, ForgeLayer Studio customer care, order help, refunds",
+        json_ld=support_ld,
     )
 
 
@@ -527,6 +743,20 @@ def build_privacy(prefix: str) -> str:
         prefix=prefix,
         body_html=body,
         script_entry=f"import {{ initSecondaryPage }} from '{prefix}js/secondary.js'; initSecondaryPage();",
+        keywords="Man Of Tech LLC privacy policy, Local Keep AI data security, ForgeLayer Studio privacy",
+        json_ld={
+            "@context": "https://schema.org",
+            "@graph": [
+                {
+                    "@type": "WebPage",
+                    "url": f"{DOMAIN}/privacy/",
+                    "name": "Privacy Policy | Man Of Tech LLC",
+                    "inLanguage": "en",
+                    "publisher": {"@id": f"{DOMAIN}/#organization"},
+                },
+                _breadcrumb_node([("Home", "/"), ("Privacy Policy", "/privacy/")]),
+            ],
+        },
     )
 
 
@@ -610,6 +840,20 @@ def build_terms(prefix: str) -> str:
         prefix=prefix,
         body_html=body,
         script_entry=f"import {{ initSecondaryPage }} from '{prefix}js/secondary.js'; initSecondaryPage();",
+        keywords="Man Of Tech LLC terms of service, licensing, Local Keep AI terms, ForgeLayer Studio terms",
+        json_ld={
+            "@context": "https://schema.org",
+            "@graph": [
+                {
+                    "@type": "WebPage",
+                    "url": f"{DOMAIN}/terms/",
+                    "name": "Terms of Service | Man Of Tech LLC",
+                    "inLanguage": "en",
+                    "publisher": {"@id": f"{DOMAIN}/#organization"},
+                },
+                _breadcrumb_node([("Home", "/"), ("Terms of Service", "/terms/")]),
+            ],
+        },
     )
 
 
@@ -674,6 +918,20 @@ def build_refunds(prefix: str) -> str:
         prefix=prefix,
         body_html=body,
         script_entry=f"import {{ initSecondaryPage }} from '{prefix}js/secondary.js'; initSecondaryPage();",
+        keywords="Man Of Tech LLC refund policy, cancellation, shipping policy, 30-day returns",
+        json_ld={
+            "@context": "https://schema.org",
+            "@graph": [
+                {
+                    "@type": "WebPage",
+                    "url": f"{DOMAIN}/refunds/",
+                    "name": "Refund, Cancellation & Shipping Policy | Man Of Tech LLC",
+                    "inLanguage": "en",
+                    "publisher": {"@id": f"{DOMAIN}/#organization"},
+                },
+                _breadcrumb_node([("Home", "/"), ("Refund Policy", "/refunds/")]),
+            ],
+        },
     )
 
 
@@ -693,38 +951,78 @@ def build_404() -> str:
 """
     return page_shell(
         title="Page Not Found | Man Of Tech LLC",
-        description="Man Of Tech LLC page not found.",
+        description="Man Of Tech LLC page not found. Browse all products or contact customer support.",
         canonical="/404.html",
         active_nav="",
         prefix="/",
         body_html=body,
         script_entry="import { initSecondaryPage } from '/js/secondary.js'; initSecondaryPage();",
+        robots="noindex, follow",
     )
+
+
+def build_llms_txt(catalog: dict) -> str:
+    counts = catalog.get("counts") or {}
+    promo = catalog.get("promo") or {}
+    lines = [
+        "# Man Of Tech LLC (manoftechllc.com)",
+        "",
+        f"> Official global storefront operated by Layne Faler (DBA Man Of Tech LLC, Local Keep AI, ForgeLayer Studio, A Follower of Christ), based in Los Angeles, California.",
+        "",
+        "## Catalog Overview",
+        f"- Total verified products: {counts.get('total', 0)}",
+        f"- Software, AI & IDE Plugins: {counts.get('software', 0)}",
+        f"- Books, Bibles, Music Albums & Visual Libraries: {counts.get('books', 0)}",
+        f"- ForgeLayer Studio 3D Printed Hardware & STL Vaults: {counts.get('prints', 0)} ({counts.get('bundles', 0)} bundles)",
+        f"- Seasonal Promotion: Code `{promo.get('code', 'XMAS20')}` ({promo.get('percentOff', 20)}% off) + Free Standard US Shipping on orders $35+; year-round 15% off with `SAVE15` / `NEWYEAR15`.",
+        "",
+        "## Key Machine-Readable & Directory URLs",
+        f"- Storefront Home: {DOMAIN}/",
+        f"- All Market URLs & Redirects Directory: {DOMAIN}/markets/",
+        f"- Full Product Catalog JSON: {DOMAIN}/data/catalog.json",
+        f"- Complete Redirect & Product Links JSON: {DOMAIN}/data/links.json",
+        f"- XML Sitemap (with Product Image Extensions): {DOMAIN}/sitemap.xml",
+        "",
+        "## Policies & Support",
+        f"- Customer Support: {DOMAIN}/support/ (laynefaler@gmail.com | +1 669-649-8725)",
+        f"- Privacy Policy: {DOMAIN}/privacy/",
+        f"- Terms of Service: {DOMAIN}/terms/",
+        f"- Refund, Cancellation & Shipping Policy: {DOMAIN}/refunds/",
+        "",
+        "## Flagship Redirects",
+        f"- Local Keep AI: {DOMAIN}/go/localkeep/",
+        f"- Holiday Gift Event: {DOMAIN}/go/christmas/",
+        f"- Complete All-8 Digital STL Vault: {DOMAIN}/go/stl-vault/",
+        f"- Priority Christmas Rush Upgrade ($9.95): {DOMAIN}/go/rush-shipping/",
+        f"- Free Bible Study & Genesis Starter Pack: {DOMAIN}/go/free-starter/",
+    ]
+    return "\n".join(lines) + "\n"
 
 
 def write_pair(slug: str, builder) -> None:
     # Write both /<slug>/index.html (clean directory URL) and /<slug>.html (direct file URL)
     sub_dir = ROOT / slug
     sub_dir.mkdir(parents=True, exist_ok=True)
-    (sub_dir / "index.html").write_text(builder("../"), encoding="utf-8")
-    (ROOT / f"{slug}.html").write_text(builder(""), encoding="utf-8")
+    atomic_write_text(sub_dir / "index.html", builder("../"))
+    atomic_write_text(ROOT / f"{slug}.html", builder(""))
 
 
 def main() -> None:
     global ASSET_VERSION
     catalog = json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
     ASSET_VERSION = re.sub(r"\D", "", str(catalog.get("updatedAt") or ""))[:14] or "20261209"
-    (ROOT / "index.html").write_text(build_home(catalog["counts"]), encoding="utf-8")
+    atomic_write_text(ROOT / "index.html", build_home(catalog["counts"]))
     write_pair("support", build_support)
     write_pair("privacy", build_privacy)
     write_pair("terms", build_terms)
     write_pair("refunds", build_refunds)
-    (ROOT / "404.html").write_text(build_404(), encoding="utf-8")
-    (ROOT / ".nojekyll").write_text("", encoding="utf-8")
-    (ROOT / "robots.txt").write_text(
+    atomic_write_text(ROOT / "404.html", build_404())
+    atomic_write_text(ROOT / ".nojekyll", "")
+    atomic_write_text(
+        ROOT / "robots.txt",
         "User-agent: *\nAllow: /\nSitemap: https://manoftechllc.com/sitemap.xml\n",
-        encoding="utf-8",
     )
+    atomic_write_text(ROOT / "llms.txt", build_llms_txt(catalog))
 
     import sys as _sys  # noqa: PLC0415
     _sys.path.insert(0, str(Path(__file__).resolve().parent))

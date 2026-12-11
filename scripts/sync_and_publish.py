@@ -213,6 +213,8 @@ def main() -> int:
             "refunds",
             "sitemap.xml",
             "robots.txt",
+            "llms.txt",
+            "site.webmanifest",
         ]
     )
     changed_files = [
@@ -252,6 +254,8 @@ def main() -> int:
         "refunds.html",
         "sitemap.xml",
         "robots.txt",
+        "llms.txt",
+        "site.webmanifest",
     ]
     existing_or_tracked = [
         p

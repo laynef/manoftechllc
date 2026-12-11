@@ -1,0 +1,30 @@
+# Man Of Tech LLC (manoftechllc.com)
+
+> Official global storefront operated by Layne Faler (DBA Man Of Tech LLC, Local Keep AI, ForgeLayer Studio, A Follower of Christ), based in Los Angeles, California.
+
+## Catalog Overview
+- Total verified products: 1305
+- Software, AI & IDE Plugins: 28
+- Books, Bibles, Music Albums & Visual Libraries: 209
+- ForgeLayer Studio 3D Printed Hardware & STL Vaults: 1068 (21 bundles)
+- Seasonal Promotion: Code `XMAS20` (20% off) + Free Standard US Shipping on orders $35+; year-round 15% off with `SAVE15` / `NEWYEAR15`.
+
+## Key Machine-Readable & Directory URLs
+- Storefront Home: https://manoftechllc.com/
+- All Market URLs & Redirects Directory: https://manoftechllc.com/markets/
+- Full Product Catalog JSON: https://manoftechllc.com/data/catalog.json
+- Complete Redirect & Product Links JSON: https://manoftechllc.com/data/links.json
+- XML Sitemap (with Product Image Extensions): https://manoftechllc.com/sitemap.xml
+
+## Policies & Support
+- Customer Support: https://manoftechllc.com/support/ (laynefaler@gmail.com | +1 669-649-8725)
+- Privacy Policy: https://manoftechllc.com/privacy/
+- Terms of Service: https://manoftechllc.com/terms/
+- Refund, Cancellation & Shipping Policy: https://manoftechllc.com/refunds/
+
+## Flagship Redirects
+- Local Keep AI: https://manoftechllc.com/go/localkeep/
+- Holiday Gift Event: https://manoftechllc.com/go/christmas/
+- Complete All-8 Digital STL Vault: https://manoftechllc.com/go/stl-vault/
+- Priority Christmas Rush Upgrade ($9.95): https://manoftechllc.com/go/rush-shipping/
+- Free Bible Study & Genesis Starter Pack: https://manoftechllc.com/go/free-starter/

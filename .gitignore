@@ -3,4 +3,6 @@
 __pycache__/
 assets/.ai_scenes/
 *.tmp.webp
+*.tmp
+.*.tmp*
 

@@ -1137,7 +1137,13 @@ export async function initStorefront(rootPrefix = "") {
     btn.addEventListener("click", () => btn.closest("dialog")?.close());
   });
 
-  const initGift = new URLSearchParams(window.location.search).get("gift");
+  const urlParams = new URLSearchParams(window.location.search);
+  const initQuery = urlParams.get("q");
+  if (initQuery) {
+    state.query = initQuery;
+    if (searchInput) searchInput.value = initQuery;
+  }
+  const initGift = urlParams.get("gift");
   if (initGift && giftChips.some((c) => c.dataset.gift === initGift)) {
     setGiftFilter(initGift);
   }
