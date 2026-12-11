@@ -705,7 +705,7 @@ def generate_all_routes(catalog: dict, page_shell: Callable[..., str]) -> None:
         p_dir.mkdir(parents=True, exist_ok=True)
         valid_p_ids.add(pid)
         fam_vars = variants_by_family.get(str(item.get("designFamily") or ""), [])
-        _atomic_write_text(
+        atomic_write_text(
             p_dir / "index.html",
             _build_product_detail_html(
                 item,
@@ -761,15 +761,15 @@ def generate_all_routes(catalog: dict, page_shell: Callable[..., str]) -> None:
     # /markets/ directory page
     markets_dir = ROOT / "markets"
     markets_dir.mkdir(parents=True, exist_ok=True)
-    _atomic_write_text(markets_dir / "index.html", build_markets_page("../", catalog["counts"], page_shell))
-    _atomic_write_text(ROOT / "markets.html", build_markets_page("", catalog["counts"], page_shell))
+    atomic_write_text(markets_dir / "index.html", build_markets_page("../", catalog["counts"], page_shell))
+    atomic_write_text(ROOT / "markets.html", build_markets_page("", catalog["counts"], page_shell))
 
     # Remove only stale /p/ and /go/ directories after atomic replacement is finished
     _prune_stale_subdirs(p_root, valid_p_ids)
     _prune_stale_subdirs(go_root, used_redirect_slugs)
 
     # Machine-readable links JSON
-    _atomic_write_text(
+    atomic_write_text(
         ROOT / "data" / "links.json",
         json.dumps(
             {
@@ -798,7 +798,7 @@ def generate_all_routes(catalog: dict, page_shell: Callable[..., str]) -> None:
             f"  <url><loc>{html.escape(loc)}</loc><lastmod>{html.escape(lastmod_day)}</lastmod><changefreq>{freq}</changefreq><priority>{prio}</priority>{img_xml}</url>"
         )
     sm_rows = "\n".join(sm_rows_list)
-    _atomic_write_text(
+    atomic_write_text(
         ROOT / "sitemap.xml",
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n'

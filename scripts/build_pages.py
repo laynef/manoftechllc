@@ -28,6 +28,18 @@ ORG_SAME_AS = [
     "https://apps.apple.com/us/app/local-keep-ai/id6766969757?uo=4",
     "https://play.google.com/store/apps/details?id=org.fireinvestments.prod",
 ]
+OG_ALTERNATE_LOCALES = (
+    "es_ES",
+    "fr_FR",
+    "de_DE",
+    "pt_BR",
+    "it_IT",
+    "ja_JP",
+    "ko_KR",
+    "zh_CN",
+    "ar_AR",
+    "hi_IN",
+)
 
 
 def atomic_write_text(target: Path, content: str, *, encoding: str = "utf-8") -> None:
@@ -75,7 +87,9 @@ def _organization_node() -> dict:
         "url": f"{DOMAIN}/",
         "logo": {
             "@type": "ImageObject",
-            "url": f"{DOMAIN}/assets/brand/logo.svg",
+            "url": f"{DOMAIN}/assets/brand/icon-512.png",
+            "width": 512,
+            "height": 512,
         },
         "image": DEFAULT_OG_IMAGE,
         "founder": {"@type": "Person", "name": "Layne Faler"},
@@ -131,6 +145,7 @@ def page_shell(
     robots: str = "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1",
     keywords: str = DEFAULT_KEYWORDS,
     json_ld: dict | None = None,
+    include_hreflang: bool = True,
 ) -> str:
     def nav_attr(key: str) -> str:
         return ' aria-current="page"' if active_nav == key else ""
@@ -155,6 +170,21 @@ def page_shell(
     attr_og_alt = html.escape(clean_alt, quote=True)
     og_mime = _image_mime(og_img_abs)
     schema_tag = f"\n  {json_ld_script(json_ld)}" if json_ld else ""
+    discovery_links = (
+        f'<link rel="canonical" href="{attr_canon}">\n'
+        f'  <link rel="alternate" hreflang="x-default" href="{attr_canon}">\n'
+        f'  <link rel="alternate" hreflang="en" href="{attr_canon}">\n  '
+        if include_hreflang
+        else ""
+    )
+    alt_locale_meta = (
+        "\n  ".join(
+            f'<meta property="og:locale:alternate" content="{loc}">' for loc in OG_ALTERNATE_LOCALES
+        )
+        + "\n  "
+        if include_hreflang
+        else ""
+    )
 
     return f"""<!DOCTYPE html>
 <html lang="en" dir="ltr">
@@ -162,6 +192,7 @@ def page_shell(
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="theme-color" content="#1d4ed8">
   <meta name="color-scheme" content="light">
   <meta name="format-detection" content="telephone=no">
@@ -171,17 +202,17 @@ def page_shell(
   <meta name="author" content="Layne Faler, Man Of Tech LLC">
   <meta name="publisher" content="Man Of Tech LLC">
   <meta name="robots" content="{attr_robots}">
+  <meta name="googlebot" content="{attr_robots}">
   <meta name="application-name" content="Man Of Tech LLC">
   <meta name="apple-mobile-web-app-title" content="Man Of Tech">
-  <link rel="canonical" href="{attr_canon}">
-  <link rel="alternate" hreflang="x-default" href="{attr_canon}">
-  <link rel="alternate" hreflang="en" href="{attr_canon}">
-  <link rel="icon" type="image/svg+xml" href="{prefix}assets/brand/logo.svg">
+  {discovery_links}<link rel="icon" type="image/svg+xml" href="{prefix}assets/brand/logo.svg">
   <link rel="icon" type="image/png" sizes="192x192" href="{prefix}assets/brand/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="{prefix}assets/brand/apple-touch-icon.png">
   <link rel="manifest" href="{prefix}site.webmanifest">
+  <link rel="preconnect" href="https://buy.stripe.com" crossorigin>
+  <link rel="dns-prefetch" href="https://www.googletagmanager.com">
   <meta property="og:locale" content="en_US">
-  <meta property="og:type" content="{html.escape(og_type, quote=True)}">
+  {alt_locale_meta}<meta property="og:type" content="{html.escape(og_type, quote=True)}">
   <meta property="og:site_name" content="Man Of Tech LLC">
   <meta property="og:title" content="{attr_title}">
   <meta property="og:description" content="{attr_desc}">
@@ -317,7 +348,8 @@ def page_shell(
 """
 
 
-def build_home(counts: dict) -> str:
+def build_home(catalog: dict) -> str:
+    counts = catalog["counts"]
     body = f"""
   <main id="main-content" class="wrap" tabindex="-1">
     <section class="hero" aria-labelledby="hero-title">
@@ -478,6 +510,11 @@ def build_home(counts: dict) -> str:
         f"{counts['software']} software & AI tools, {counts['books']} live digital books, albums & graphic Bible vaults, "
         f"and {counts['prints']} architectural 3D printed hardware products & kits."
     )
+    featured_items = (
+        list(catalog.get("software") or [])[:3]
+        + list(catalog.get("books") or [])[:3]
+        + [p for p in (catalog.get("prints") or []) if not p.get("isBundle")][:6]
+    )
     home_ld = {
         "@context": "https://schema.org",
         "@graph": [
@@ -508,11 +545,22 @@ def build_home(counts: dict) -> str:
                 "inLanguage": "en",
                 "isPartOf": {"@id": f"{DOMAIN}/#website"},
                 "about": {"@id": f"{DOMAIN}/#organization"},
-                "primaryImageOfPage": {"@type": "ImageObject", "url": DEFAULT_OG_IMAGE, "width": 1280, "height": 714},
+                "primaryImageOfPage": {"@type": "ImageObject", "url": DEFAULT_OG_IMAGE, "width": 1200, "height": 630},
                 "mainEntity": {
                     "@type": "ItemList",
                     "name": "Man Of Tech LLC Complete Storefront Catalog",
+                    "itemListOrder": "https://schema.org/ItemListOrderAscending",
                     "numberOfItems": counts.get("total", counts["software"] + counts["books"] + counts["prints"]),
+                    "itemListElement": [
+                        {
+                            "@type": "ListItem",
+                            "position": idx,
+                            "name": _clean_text(it.get("title", "")),
+                            "url": f"{DOMAIN}/{it['detailPath']}",
+                        }
+                        for idx, it in enumerate(featured_items, start=1)
+                        if it.get("detailPath")
+                    ],
                 },
             },
         ],
@@ -634,6 +682,46 @@ def build_support(prefix: str) -> str:
                 "description": "Customer support contact details, billing assistance, order delivery help, and support request form for Man Of Tech LLC.",
                 "inLanguage": "en",
                 "mainEntity": {"@id": f"{DOMAIN}/#organization"},
+            },
+            {
+                "@type": "FAQPage",
+                "@id": f"{DOMAIN}/support/#faq",
+                "url": f"{DOMAIN}/support/",
+                "inLanguage": "en",
+                "mainEntity": [
+                    {
+                        "@type": "Question",
+                        "name": "How quickly does Man Of Tech LLC Customer Support respond?",
+                        "acceptedAnswer": {
+                            "@type": "Answer",
+                            "text": "Typical response time is 1-2 business days (Monday-Friday, Pacific Time) via laynefaler@gmail.com or +1 (669) 649-8725.",
+                        },
+                    },
+                    {
+                        "@type": "Question",
+                        "name": "How do I manage or cancel a Local Keep AI subscription?",
+                        "acceptedAnswer": {
+                            "@type": "Answer",
+                            "text": "Cancel anytime from your account billing screen or email laynefaler@gmail.com with your receipt email. First-time paid upgrades include a 14-day refund guarantee.",
+                        },
+                    },
+                    {
+                        "@type": "Question",
+                        "name": "How can I get a fresh digital book or STL pack download link?",
+                        "acceptedAnswer": {
+                            "@type": "Answer",
+                            "text": "Email laynefaler@gmail.com with your Payhip, Amazon, or Books2Read order confirmation email for immediate replacement EPUB, PDF, or ZIP delivery.",
+                        },
+                    },
+                    {
+                        "@type": "Question",
+                        "name": "What is the return and replacement policy for physical 3D-printed hardware?",
+                        "acceptedAnswer": {
+                            "@type": "Answer",
+                            "text": "Unused items may be returned within 30 days of delivery, and damaged or defective shipments qualify for a free replacement or full refund when reported within 30 days with photos and your order ID.",
+                        },
+                    },
+                ],
             },
             _breadcrumb_node([("Home", "/"), ("Customer Support", "/support/")]),
         ],
@@ -922,12 +1010,26 @@ def build_refunds(prefix: str) -> str:
         json_ld={
             "@context": "https://schema.org",
             "@graph": [
+                _organization_node(),
                 {
                     "@type": "WebPage",
                     "url": f"{DOMAIN}/refunds/",
                     "name": "Refund, Cancellation & Shipping Policy | Man Of Tech LLC",
                     "inLanguage": "en",
                     "publisher": {"@id": f"{DOMAIN}/#organization"},
+                    "mainEntity": {"@id": f"{DOMAIN}/#return-policy"},
+                },
+                {
+                    "@type": "MerchantReturnPolicy",
+                    "@id": f"{DOMAIN}/#return-policy",
+                    "name": "Man Of Tech LLC 30-Day Physical Hardware Return Policy",
+                    "url": f"{DOMAIN}/refunds/",
+                    "applicableCountry": "US",
+                    "returnPolicyCategory": "https://schema.org/MerchantReturnFiniteReturnWindow",
+                    "merchantReturnDays": 30,
+                    "returnMethod": "https://schema.org/ReturnByMail",
+                    "returnFees": "https://schema.org/ReturnShippingFees",
+                    "refundType": "https://schema.org/FullRefund",
                 },
                 _breadcrumb_node([("Home", "/"), ("Refund Policy", "/refunds/")]),
             ],
@@ -958,6 +1060,7 @@ def build_404() -> str:
         body_html=body,
         script_entry="import { initSecondaryPage } from '/js/secondary.js'; initSecondaryPage();",
         robots="noindex, follow",
+        include_hreflang=False,
     )
 
 
@@ -1011,7 +1114,7 @@ def main() -> None:
     global ASSET_VERSION
     catalog = json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
     ASSET_VERSION = re.sub(r"\D", "", str(catalog.get("updatedAt") or ""))[:14] or "20261209"
-    atomic_write_text(ROOT / "index.html", build_home(catalog["counts"]))
+    atomic_write_text(ROOT / "index.html", build_home(catalog))
     write_pair("support", build_support)
     write_pair("privacy", build_privacy)
     write_pair("terms", build_terms)
