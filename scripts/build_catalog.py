@@ -104,6 +104,8 @@ def normalize_lang_code(raw: str, title: str = "") -> str:
         return "zh-Hant"
     if "cmn-hans" in low:
         return "zh-Hans"
+    if "_afr" in low or "afrikaans" in low:
+        return "af"
     if "commonwealth" in low or "en-gb" in low:
         return "en-GB"
     return "en"
@@ -125,6 +127,7 @@ _LANG_LABELS_BY_SUFFIX = {
     "_tgl": "Tagalog",
     "_swh": "Swahili",
     "_arb": "Arabic",
+    "_afr": "Afrikaans",
     "_jpn": "Japanese",
     "_hin": "Hindi",
     "_nld": "Dutch",
@@ -340,6 +343,8 @@ def build_books_catalog() -> list[dict]:
             price = float(price_val) if str(price_val).strip() else 0.0
             if "_arb_" in bundle_key or "Arabic" in title:
                 lang_raw = "Arabic"
+            elif "_afr_" in bundle_key or "Afrikaans" in title:
+                lang_raw = "Afrikaans"
             elif "_es-419_" in bundle_key or "SPANISH" in bundle_key or "Español" in title:
                 lang_raw = "Spanish (Latin America)"
             elif "34_LANGUAGES" in bundle_key:
@@ -606,20 +611,30 @@ def convert_images() -> dict[str, str]:
     ASSETS_PRINTS.mkdir(parents=True, exist_ok=True)
     ASSETS_STUDIO.mkdir(parents=True, exist_ok=True)
 
-    # Convert studio renders
+    # Convert studio renders when source directory is present, and preserve existing committed WebPs
     studio_map = {}
-    for png in sorted(STUDIO_DIR.glob("*.png")):
-        out = ASSETS_STUDIO / f"{png.stem}.webp"
-        if not out.exists() or png.stat().st_mtime > out.stat().st_mtime:
-            with Image.open(png) as im:
-                im.thumbnail((1280, 960), Image.Resampling.LANCZOS)
-                im.save(out, "WEBP", quality=82, method=4)
-        studio_map[png.stem] = f"assets/studio/{out.name}"
+    if STUDIO_DIR.exists():
+        for png in sorted(STUDIO_DIR.glob("*.png")):
+            out = ASSETS_STUDIO / f"{png.stem}.webp"
+            if not out.exists() or png.stat().st_mtime > out.stat().st_mtime:
+                with Image.open(png) as im:
+                    im.thumbnail((1280, 960), Image.Resampling.LANCZOS)
+                    local_ai_studio.atomic_save_webp(im, out, quality=82, method=4)
+            studio_map[png.stem] = f"assets/studio/{out.name}"
+    for webp in sorted(ASSETS_STUDIO.glob("*.webp")):
+        studio_map.setdefault(webp.stem, f"assets/studio/{webp.name}")
 
     return studio_map
 
 
 def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
+    if not PRINTS_JSON.exists():
+        prior_catalog = DATA_DIR / "catalog.json"
+        if prior_catalog.exists():
+            prior_prints = json.loads(prior_catalog.read_text(encoding="utf-8")).get("prints", [])
+            print(f"[prints] {PRINTS_JSON} not found; preserving {len(prior_prints)} existing prints from catalog.json.")
+            return prior_prints
+        raise FileNotFoundError(PRINTS_JSON)
     raw = json.loads(PRINTS_JSON.read_text(encoding="utf-8"))
     out = []
     # Only stocked tri-material hardware (White PLA loaded now, Black PLA, Black PA 612 CF)

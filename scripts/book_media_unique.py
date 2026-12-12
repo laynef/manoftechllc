@@ -461,7 +461,7 @@ def _build_kdp_book_gallery(item: dict, pub_key: str) -> list[str]:
     return out
 
 
-def _build_music_album_gallery(item: dict) -> list[str]:
+def _build_music_album_gallery(item: dict, dynamic_music_map: dict[str, tuple[str, str, str, list[int]]] | None = None) -> list[str]:
     bid = item["id"]
     out: list[str] = []
     music_map = {
@@ -479,6 +479,9 @@ def _build_music_album_gallery(item: dict) -> list[str]:
         "gumroad-fsvjca": ("en-US", "VOL6_PSALMS_III", "Sacred_Music_en-US_VOL6_PSALMS_III.zip", [65]),
         "payhip-oa12s": ("en-US", "VOL7_PSALMS_IV", "Sacred_Music_en-US_VOL7_PSALMS_IV.zip", [72]),
     }
+    if dynamic_music_map:
+        for k, v in dynamic_music_map.items():
+            music_map.setdefault(k, v)
     lang, vol, zip_name, score_pages = music_map[bid]
     zip_path = BUNDLES_DIR / zip_name
 
@@ -492,6 +495,11 @@ def _build_music_album_gallery(item: dict) -> list[str]:
         cov = art_dir / f"{lang}_{vol}_3000x3000.jpg"
         wide = art_dir / f"{lang}_{vol}_1920x1080.png"
         sb_pdf = SACRED_SONGBOOKS_DIR / f"{lang}_Sacred_Hymnal_and_Psalter.pdf"
+
+    if not wide.exists():
+        alt_cov = WD_OUTPUT / "bundle_covers" / f"DIRECT_MUSIC_{lang}_{'1567_WHOLE_BOOK_OF_PSALMS' if vol == '1567' else vol}_cover_1280x720.jpg"
+        if alt_cov.exists():
+            wide = alt_cov
 
     # Slide 1: 3000x3000 Square Album Cover
     cov_im = None
@@ -567,14 +575,15 @@ def _build_music_album_gallery(item: dict) -> list[str]:
         except Exception:
             pass
 
-    # Slide 5 (+ TOC page for Arabic): Sample sheet music page from that album's songbook PDF
+    # Slide 5 (+ TOC/worship pages for Arabic): Sample sheet music page from that album's songbook PDF
     if sb_pdf.exists():
-        pages_to_render = ([43 if vol == "VOL2_PSALMS" else 2, score_pages[0]]) if lang == "arb" else [score_pages[0]]
-        dst_paths = (
-            [ASSETS_BOOKS / f"{bid}-05-toc.webp", ASSETS_BOOKS / f"{bid}-06-notation.webp"]
-            if lang == "arb"
-            else [ASSETS_BOOKS / f"{bid}-05-notation.webp"]
-        )
+        if lang == "arb":
+            arb_start = 43 if vol == "VOL2_PSALMS" else (77 if vol == "VOL3_WORSHIP" else (11 if vol.startswith("VOL") else 2))
+            pages_to_render = [arb_start, 78 if vol == "VOL3_WORSHIP" else score_pages[0]]
+            dst_paths = [ASSETS_BOOKS / f"{bid}-05-toc.webp", ASSETS_BOOKS / f"{bid}-06-notation.webp"]
+        else:
+            pages_to_render = [score_pages[0]]
+            dst_paths = [ASSETS_BOOKS / f"{bid}-05-notation.webp"]
         out.extend(_render_pdf_pages(sb_pdf, pages_to_render, dst_paths, dpi=115))
 
     return out
@@ -1337,6 +1346,33 @@ def build_all_book_galleries(books: list[dict]) -> dict[str, list[str]]:
         "gumroad-hywpif", "payhip-rpn03", "payhip-gvsas",
         "payhip-e4ux7", "gumroad-fsvjca", "payhip-oa12s",
     }
+    dynamic_music_map: dict[str, tuple[str, str, str, list[int]]] = {}
+    payhip_live_path = WD_OUTPUT / "payhip_live_ledger.json"
+    if payhip_live_path.exists():
+        plive = json.loads(payhip_live_path.read_text())
+        for k, v in plive.items():
+            if not isinstance(v, dict) or "DIRECT_MUSIC_" not in k:
+                continue
+            url = str(v.get("url") or "").strip()
+            if not url.startswith("https://payhip.com/b/"):
+                continue
+            slug = url.rsplit("/", 1)[-1].casefold()
+            mbid = f"payhip-{slug}"
+            suffix = k.split("DIRECT_MUSIC_", 1)[-1]
+            parts = suffix.split("_", 1)
+            if len(parts) != 2:
+                continue
+            lang_part, vol_part = parts
+            if vol_part.startswith("1567"):
+                vol_id = "1567"
+                zip_name = f"Sacred_Music_{lang_part}_1567_WHOLE_BOOK_OF_PSALMS.zip"
+                pages = [3]
+            else:
+                vol_id = vol_part
+                zip_name = f"Sacred_Music_{lang_part}_{vol_part}.zip"
+                pages = [10]
+            dynamic_music_map[mbid] = (lang_part, vol_id, zip_name, pages)
+            music_ids.add(mbid)
 
     def _commercial_book_slides(item: dict, existing: list[str], *, is_music: bool) -> list[str]:
         bid = item["id"]
@@ -1415,7 +1451,7 @@ def build_all_book_galleries(books: list[dict]) -> dict[str, list[str]]:
         bid = item["id"]
         is_music = bid in music_ids
         if is_music:
-            gal = _build_music_album_gallery(item)
+            gal = _build_music_album_gallery(item, dynamic_music_map)
         elif bid in {
             "payhip-qicz7", "payhip-9h3ch", "payhip-kbrg6", "payhip-bwprs", "payhip-zpmh7",
             "payhip-twmu7", "payhip-uaqcx", "payhip-1bx0v", "payhip-wizte", "kdp-b0htknn4bf",
