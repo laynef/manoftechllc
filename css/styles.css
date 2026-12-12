@@ -1359,3 +1359,125 @@
   font-weight: 600;
   font-size: 0.85rem;
 }
+
+/* Tri-Material & Color Swatches (White PLA, Black PLA, Black PA 612 CF) */
+.card-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-block: 0.45rem 0.25rem;
+}
+
+.swatch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-block-size: 32px;
+  padding: 0.22rem 0.58rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--ink);
+  font-size: 0.77rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: border-color 0.14s ease, background-color 0.14s ease, transform 0.12s ease;
+}
+
+.swatch-btn:hover {
+  background: var(--bg-muted);
+  border-color: var(--accent);
+}
+
+.swatch-btn[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+.swatch-btn:focus-visible {
+  outline: 2px solid #f59e0b;
+  outline-offset: 2px;
+}
+
+.swatch-dot {
+  inline-size: 13px;
+  block-size: 13px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-block;
+  border: 1.5px solid rgba(100, 116, 139, 0.7);
+}
+
+.swatch-white_pla {
+  background: radial-gradient(circle at 35% 35%, #ffffff 0%, #e2e8f0 100%);
+  border-color: #64748b;
+}
+
+.swatch-black_pla {
+  background: radial-gradient(circle at 35% 35%, #3f4654 0%, #111318 85%);
+  border-color: #334155;
+}
+
+.swatch-pa612_cf {
+  background: repeating-linear-gradient(
+    45deg,
+    #2d333d,
+    #2d333d 2px,
+    #4b5563 2px,
+    #4b5563 4px
+  );
+  border-color: #38bdf8;
+}
+
+.variant-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 0.75rem 0.45rem;
+}
+
+.variant-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.mat-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-block: 0.45rem 0.25rem;
+}
+
+.mat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-block-size: 38px;
+  padding: 0.35rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--ink);
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mat-chip[aria-pressed="true"] {
+  background: #0f172a;
+  color: #f8fafc;
+  border-color: #0f172a;
+}
+
+@media (prefers-color-scheme: dark) {
+  .mat-chip[aria-pressed="true"] {
+    background: #38bdf8;
+    color: #0f172a;
+    border-color: #38bdf8;
+  }
+}

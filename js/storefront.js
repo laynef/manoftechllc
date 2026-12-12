@@ -44,12 +44,14 @@ export async function initStorefront(rootPrefix = "") {
     catalog: null,
     division: "all",
     giftFilter: "all",
+    materialFilter: "all",
     category: "",
     prodLang: "",
     query: "",
     prioritizeLocale: true,
     shownLimit: PAGE_SIZE,
     cart: {},
+    selectedVariants: new Map(),
     locale: { lang: "en", country: "US" },
   };
 
@@ -423,12 +425,51 @@ export async function initStorefront(rootPrefix = "") {
     window.addEventListener("focus", refreshOnResume);
   };
 
+  const MAT_ORDER = { white_pla: 0, black_pla: 1, pa612_cf: 2 };
+  const MAT_SHORT = { white_pla: "White PLA", black_pla: "Black PLA", pa612_cf: "Black PA 612 CF" };
+
+  const inferFilamentKey = (item) => {
+    if (!item) return "black_pla";
+    if (item.filamentKey) return String(item.filamentKey);
+    const sku = String(item.sku || "").toUpperCase();
+    const fil = String(item.filament || "").toLowerCase();
+    if (sku.startsWith("WHT-") || fil.includes("white")) return "white_pla";
+    if (sku.startsWith("CF-") || fil.includes("pa 612") || fil.includes("carbon")) return "pa612_cf";
+    if (sku.startsWith("CLR-") || fil.includes("clear")) return "clear_pla";
+    return "black_pla";
+  };
+
+  let _cachedCatalogRef = null;
+  let _familyMapCache = new Map();
+  const getFamilyIndex = () => {
+    if (_cachedCatalogRef === state.catalog) return _familyMapCache;
+    _cachedCatalogRef = state.catalog;
+    _familyMapCache = new Map();
+    const prints = state.catalog?.prints || [];
+    for (const p of prints) {
+      if (p.isDigital || !p.designFamily) continue;
+      if (inferFilamentKey(p) === "clear_pla") continue;
+      const fam = String(p.designFamily);
+      if (!_familyMapCache.has(fam)) _familyMapCache.set(fam, []);
+      _familyMapCache.get(fam).push(p);
+    }
+    for (const arr of _familyMapCache.values()) {
+      arr.sort((a, b) => (MAT_ORDER[inferFilamentKey(a)] ?? 9) - (MAT_ORDER[inferFilamentKey(b)] ?? 9));
+    }
+    return _familyMapCache;
+  };
+
+  const getFamilyVariants = (item) => {
+    if (!item || !item.designFamily || item.isDigital) return [];
+    return getFamilyIndex().get(String(item.designFamily)) || [];
+  };
+
   const allItems = () => {
     if (!state.catalog) return [];
     return [
       ...state.catalog.software,
       ...state.catalog.books,
-      ...state.catalog.prints,
+      ...(state.catalog.prints || []).filter((p) => inferFilamentKey(p) !== "clear_pla"),
     ];
   };
 
@@ -509,9 +550,14 @@ export async function initStorefront(rootPrefix = "") {
 
   const filteredItems = () => {
     const q = state.query.trim().toLowerCase();
-    let list = state.division === "all" ? allItems() : [...(state.catalog?.[state.division] || [])];
+    const rawPool = state.division === "all" ? allItems() : [...(state.catalog?.[state.division] || [])];
+    const pool = rawPool.filter((item) => !(item.division === "prints" && inferFilamentKey(item) === "clear_pla"));
 
-    list = list.filter((item) => {
+    let list = pool.filter((item) => {
+      if (state.materialFilter !== "all") {
+        if (item.division !== "prints" || item.isDigital || item.sku === "SHIP-PRIORITY-XMAS") return false;
+        if (inferFilamentKey(item) !== state.materialFilter) return false;
+      }
       if (state.giftFilter !== "all") {
         const gtags = item.giftTags || [];
         if (state.giftFilter === "bundle" && !(item.isBundle || gtags.includes("bundle"))) return false;
@@ -523,7 +569,7 @@ export async function initStorefront(rootPrefix = "") {
       if (state.category && item.category !== state.category) return false;
       if (state.prodLang && (item.language || "multi") !== state.prodLang) return false;
       if (q) {
-        const hay = `${item.title} ${item.subtitle || ""} ${item.description || ""} ${item.category || ""} ${item.sku || ""} ${item.filament || ""} ${item.platform || ""} ${(item.platforms || []).join(" ")} ${(item.tags || []).join(" ")} ${item.languageLabel || ""}`.toLowerCase();
+        const hay = `${item.title} ${item.subtitle || ""} ${item.description || ""} ${item.category || ""} ${item.sku || ""} ${item.designFamily || ""} ${item.filament || ""} ${item.platform || ""} ${(item.platforms || []).join(" ")} ${(item.tags || []).join(" ")} ${item.languageLabel || ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -531,6 +577,36 @@ export async function initStorefront(rootPrefix = "") {
 
     if (state.prioritizeLocale) {
       list.sort((a, b) => matchScore(b) - matchScore(a));
+    }
+
+    // Group tri-material print families into a single clean card with interactive finish swatches
+    if (state.materialFilter === "all") {
+      const seenFam = new Set();
+      const famIdx = getFamilyIndex();
+      const grouped = [];
+      for (const item of list) {
+        if (item.division !== "prints" || item.isDigital || !item.designFamily) {
+          grouped.push(item);
+          continue;
+        }
+        const fam = String(item.designFamily);
+        if (seenFam.has(fam)) continue;
+        seenFam.add(fam);
+        const variants = famIdx.get(fam) || [item];
+        const savedId = state.selectedVariants.get(fam);
+        let picked = (savedId && variants.find((v) => v.id === savedId)) || null;
+        if (!picked && q) {
+          picked = variants.find((v) => {
+            const hay = `${v.sku || ""} ${v.filament || ""} ${v.title || ""}`.toLowerCase();
+            return hay.includes(q);
+          }) || item;
+        }
+        if (!picked) {
+          picked = variants.find((v) => inferFilamentKey(v) === "white_pla") || variants[0] || item;
+        }
+        grouped.push(picked);
+      }
+      return grouped;
     }
     return list;
   };
@@ -547,6 +623,33 @@ export async function initStorefront(rootPrefix = "") {
     titleEl.textContent = item.title;
     bodyEl.replaceChildren();
     actionsEl.replaceChildren();
+
+    const famVariants = getFamilyVariants(item);
+    if (famVariants.length > 1) {
+      const varBar = document.createElement("div");
+      varBar.className = "variant-pills";
+      varBar.setAttribute("aria-label", "Select Material & Color Finish");
+      for (const v of famVariants) {
+        const fk = inferFilamentKey(v);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = v.id === item.id ? "btn btn-primary variant-pill" : "btn btn-secondary variant-pill";
+        btn.setAttribute("aria-pressed", String(v.id === item.id));
+        const dot = document.createElement("span");
+        dot.className = `swatch-dot swatch-${fk}`;
+        dot.setAttribute("aria-hidden", "true");
+        const fmtV = formatPrice(v.priceUsd, state.locale.country, state.locale.lang);
+        const txt = document.createElement("span");
+        txt.textContent = `${MAT_SHORT[fk] || v.filament} · ${fmtV.primary}${fk === "white_pla" ? " (Loaded)" : ""}`;
+        btn.append(dot, txt);
+        btn.addEventListener("click", () => {
+          if (item.designFamily) state.selectedVariants.set(String(item.designFamily), v.id);
+          openDetailModal(v, 0);
+        });
+        varBar.append(btn);
+      }
+      bodyEl.append(varBar);
+    }
 
     const downloadAssetLink = document.createElement("a");
     downloadAssetLink.className = "btn btn-secondary";
@@ -665,6 +768,244 @@ export async function initStorefront(rootPrefix = "") {
     detailDialog.showModal();
   };
 
+  const populateCard = (card, item) => {
+    card.replaceChildren();
+    card.dataset.itemId = item.id || "";
+
+    const galleryCtrl = createSlideGallery(item, {
+      rootPrefix,
+      fallbacks: state.catalog?.fallbackGalleries,
+      large: false,
+      onOpenDetail: (slideIdx) => openDetailModal(item, slideIdx),
+    });
+    card.append(galleryCtrl.element);
+
+    const header = document.createElement("div");
+    header.className = "card-header";
+
+    const badges = document.createElement("div");
+    badges.className = "card-badges";
+
+    const statusBadge = document.createElement("span");
+    if (item.status === "phase2_upcoming") {
+      statusBadge.className = "badge badge-upcoming";
+      statusBadge.textContent = t(state.locale.lang, "upcomingBadge");
+    } else if (item.status === "in_stock") {
+      statusBadge.className = "badge badge-live";
+      statusBadge.textContent = t(state.locale.lang, "inStockBadge");
+    } else {
+      statusBadge.className = "badge badge-live";
+      statusBadge.textContent = t(state.locale.lang, "liveBadge");
+    }
+    badges.append(statusBadge);
+
+    const catBadge = document.createElement("span");
+    catBadge.className = "badge";
+    catBadge.textContent = item.category;
+    badges.append(catBadge);
+
+    const seasonalPromo = getSeasonalPromo();
+    if (item.isBundle) {
+      const bBadge = document.createElement("span");
+      bBadge.className = "badge badge-upcoming";
+      bBadge.textContent = `${seasonalPromo.bundlePrefix} · Stack ${seasonalPromo.code}`;
+      badges.append(bBadge);
+    } else if (item.isDigital) {
+      const dBadge = document.createElement("span");
+      dBadge.className = "badge badge-match";
+      dBadge.textContent = `Instant Digital STL · Use ${seasonalPromo.code}`;
+      badges.append(dBadge);
+    } else if (item.stripeUrl) {
+      const sBadge = document.createElement("span");
+      sBadge.className = "badge badge-match";
+      sBadge.textContent = `Stripe Checkout · Use ${seasonalPromo.code}`;
+      badges.append(sBadge);
+    }
+
+    if (matchesUserLanguage(item)) {
+      const matchBadge = document.createElement("span");
+      matchBadge.className = "badge badge-match";
+      matchBadge.textContent = item.language === "multi"
+        ? `${t(state.locale.lang, "shipsTo")} ${state.locale.country}`
+        : t(state.locale.lang, "matchesLocale");
+      badges.append(matchBadge);
+    }
+
+    const h3 = document.createElement("h3");
+    const h3Link = document.createElement("a");
+    h3Link.className = "card-title-link";
+    h3Link.href = `${rootPrefix}p/${item.id}/`;
+    h3Link.textContent = item.title;
+    h3.append(h3Link);
+
+    header.append(badges, h3);
+
+    const bodyWrap = document.createElement("div");
+    const desc = document.createElement("p");
+    desc.className = "card-desc";
+    desc.textContent = item.description;
+    bodyWrap.append(desc);
+
+    const famVariants = getFamilyVariants(item);
+    if (famVariants.length > 1) {
+      const swWrap = document.createElement("div");
+      swWrap.className = "card-swatches";
+      swWrap.setAttribute("role", "group");
+      swWrap.setAttribute("aria-label", `Color and material options for ${item.title}`);
+      for (const v of famVariants) {
+        const fk = inferFilamentKey(v);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "swatch-btn";
+        btn.setAttribute("aria-pressed", String(v.id === item.id));
+        const dot = document.createElement("span");
+        dot.className = `swatch-dot swatch-${fk}`;
+        dot.setAttribute("aria-hidden", "true");
+        const lbl = document.createElement("span");
+        lbl.textContent = `${MAT_SHORT[fk] || fk} $${Number(v.priceUsd || 0).toFixed(0)}`;
+        btn.append(dot, lbl);
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          if (item.designFamily) state.selectedVariants.set(String(item.designFamily), v.id);
+          populateCard(card, v);
+        });
+        swWrap.append(btn);
+      }
+      bodyWrap.append(swWrap);
+    }
+
+    const metaParts = [];
+    if (item.platform) metaParts.push(item.platform);
+    if (item.platforms) metaParts.push(item.platforms[0]);
+    if (item.languageLabel) metaParts.push(item.languageLabel);
+    if (item.filament) metaParts.push(`${item.filament}${item.dims ? ` · ${item.dims}` : ""}`);
+    if (metaParts.length) {
+      const meta = document.createElement("p");
+      meta.className = "card-meta";
+      meta.textContent = metaParts.join(" · ");
+      bodyWrap.append(meta);
+    }
+
+    const mLinks = Array.isArray(item.links) && item.links.length
+      ? item.links
+      : (item.url ? [{ label: item.storeLabel || item.platform || "Store", url: item.url, asin: item.asin }] : []);
+    if (mLinks.length || item.id) {
+      const mWrap = document.createElement("div");
+      mWrap.className = "card-markets";
+      const mLbl = document.createElement("span");
+      mLbl.className = "card-markets-label";
+      mLbl.textContent = "Shop & Links:";
+      mWrap.append(mLbl);
+      for (const lnk of mLinks) {
+        const ma = document.createElement("a");
+        ma.className = "market-pill";
+        ma.href = localizeProductUrl({ ...item, url: lnk.url, asin: lnk.asin || item.asin }, state.locale.lang, state.locale.country);
+        ma.target = "_blank";
+        ma.rel = "noopener";
+        ma.textContent = String(lnk.label || "Buy")
+          .replace("Buy Now · Stripe Checkout (Use XMAS20)", "Stripe Instant")
+          .replace("Add 2-3 Day Rush Priority Shipping ($9.95)", "2-3D Rush ($9.95)");
+        mWrap.append(ma);
+      }
+      if (item.id) {
+        const detailPill = document.createElement("a");
+        detailPill.className = "market-pill market-pill-detail";
+        detailPill.href = `p/${encodeURIComponent(item.id)}/`;
+        detailPill.textContent = "Detail /p/";
+        mWrap.append(detailPill);
+
+        const goPill = document.createElement("a");
+        goPill.className = "market-pill market-pill-go";
+        goPill.href = `go/${encodeURIComponent(item.id)}/`;
+        goPill.target = "_blank";
+        goPill.rel = "noopener";
+        goPill.textContent = "Share /go/";
+        mWrap.append(goPill);
+      }
+      bodyWrap.append(mWrap);
+    }
+
+    const priceP = document.createElement("p");
+    priceP.className = "card-price";
+    if (item.priceLabel) {
+      priceP.textContent = item.priceLabel;
+    } else {
+      const fmt = formatPrice(item.priceUsd, state.locale.country, state.locale.lang);
+      priceP.textContent = fmt.primary;
+      if (fmt.estimate) {
+        const sm = document.createElement("small");
+        sm.textContent = fmt.estimate;
+        priceP.append(sm);
+      }
+    }
+    bodyWrap.append(priceP);
+
+    const footer = document.createElement("footer");
+
+    if (item.stripeUrl) {
+      const buyLink = document.createElement("a");
+      buyLink.className = "btn btn-primary";
+      buyLink.href = item.stripeUrl;
+      buyLink.target = "_blank";
+      buyLink.rel = "noopener";
+      buyLink.textContent = "Buy Now · Stripe";
+      buyLink.setAttribute("aria-label", `Buy Now · Stripe — ${item.title}`);
+      footer.append(buyLink);
+
+      const cartBtnMini = document.createElement("button");
+      cartBtnMini.type = "button";
+      cartBtnMini.className = "btn btn-secondary";
+      cartBtnMini.textContent = "+ Cart";
+      cartBtnMini.setAttribute("aria-label", `+ Cart — ${item.title}`);
+      cartBtnMini.addEventListener("click", () => {
+        state.cart[item.sku] = (state.cart[item.sku] || 0) + 1;
+        updateCartCount();
+        trackAddToCart(item, 1);
+      });
+      footer.append(cartBtnMini);
+    } else if (item.division === "prints") {
+      const orderBtn = document.createElement("button");
+      orderBtn.type = "button";
+      orderBtn.className = "btn btn-primary";
+      orderBtn.textContent = t(state.locale.lang, "orderPrint");
+      orderBtn.addEventListener("click", () => {
+        state.cart[item.sku] = (state.cart[item.sku] || 0) + 1;
+        updateCartCount();
+        trackAddToCart(item, 1);
+        openCartModal();
+      });
+      footer.append(orderBtn);
+    } else {
+      const primaryUrl = localizeProductUrl(item, state.locale.lang, state.locale.country);
+      const link = document.createElement("a");
+      link.className = "btn btn-primary";
+      link.href = primaryUrl;
+      link.target = "_blank";
+      link.rel = "noopener";
+      link.textContent = item.links?.[0]?.label || t(state.locale.lang, "buyDigital");
+      link.setAttribute("aria-label", `${link.textContent}: ${item.title}`);
+      footer.append(link);
+    }
+
+    const pageBtn = document.createElement("a");
+    pageBtn.className = "btn btn-secondary";
+    pageBtn.href = `${rootPrefix}p/${item.id}/`;
+    pageBtn.textContent = "Product Page";
+    pageBtn.setAttribute("aria-label", `Product Page — ${item.title}`);
+    footer.append(pageBtn);
+
+    const detailBtn = document.createElement("button");
+    detailBtn.type = "button";
+    detailBtn.className = "btn btn-secondary";
+    const slideTotal = resolveGallery(item, state.catalog?.fallbackGalleries).length;
+    detailBtn.textContent = `Gallery (${slideTotal})`;
+    detailBtn.setAttribute("aria-label", `Gallery (${slideTotal}) — ${item.title}`);
+    detailBtn.addEventListener("click", () => openDetailModal(item, galleryCtrl.currentIndex()));
+    footer.append(detailBtn);
+
+    card.append(header, bodyWrap, footer);
+  };
+
   const renderCatalog = () => {
     if (!grid) return;
     const items = filteredItems();
@@ -672,7 +1013,10 @@ export async function initStorefront(rootPrefix = "") {
 
     if (resultCount) {
       const cName = getCountryName(state.locale.country, state.locale.lang);
-      resultCount.textContent = `${items.length} products · ${cName} (${state.locale.country})`;
+      const famTotal = state.materialFilter === "all" && (state.division === "all" || state.division === "prints")
+        ? `${items.length} products (${state.catalog?.counts?.total || items.length} total SKUs)`
+        : `${items.length} products`;
+      resultCount.textContent = `${famTotal} · ${cName} (${state.locale.country})`;
     }
 
     grid.replaceChildren();
@@ -692,212 +1036,7 @@ export async function initStorefront(rootPrefix = "") {
     for (const item of visible) {
       const card = document.createElement("article");
       card.className = "card";
-      card.dataset.itemId = item.id || "";
-
-      const galleryCtrl = createSlideGallery(item, {
-        rootPrefix,
-        fallbacks: state.catalog?.fallbackGalleries,
-        large: false,
-        onOpenDetail: (slideIdx) => openDetailModal(item, slideIdx),
-      });
-      card.append(galleryCtrl.element);
-
-      const header = document.createElement("div");
-      header.className = "card-header";
-
-      const badges = document.createElement("div");
-      badges.className = "card-badges";
-
-      const statusBadge = document.createElement("span");
-      if (item.status === "phase2_upcoming") {
-        statusBadge.className = "badge badge-upcoming";
-        statusBadge.textContent = t(state.locale.lang, "upcomingBadge");
-      } else if (item.status === "in_stock") {
-        statusBadge.className = "badge badge-live";
-        statusBadge.textContent = t(state.locale.lang, "inStockBadge");
-      } else {
-        statusBadge.className = "badge badge-live";
-        statusBadge.textContent = t(state.locale.lang, "liveBadge");
-      }
-      badges.append(statusBadge);
-
-      const catBadge = document.createElement("span");
-      catBadge.className = "badge";
-      catBadge.textContent = item.category;
-      badges.append(catBadge);
-
-      const seasonalPromo = getSeasonalPromo();
-      if (item.isBundle) {
-        const bBadge = document.createElement("span");
-        bBadge.className = "badge badge-upcoming";
-        bBadge.textContent = `${seasonalPromo.bundlePrefix} · Stack ${seasonalPromo.code}`;
-        badges.append(bBadge);
-      } else if (item.isDigital) {
-        const dBadge = document.createElement("span");
-        dBadge.className = "badge badge-match";
-        dBadge.textContent = `Instant Digital STL · Use ${seasonalPromo.code}`;
-        badges.append(dBadge);
-      } else if (item.stripeUrl) {
-        const sBadge = document.createElement("span");
-        sBadge.className = "badge badge-match";
-        sBadge.textContent = `Stripe Checkout · Use ${seasonalPromo.code}`;
-        badges.append(sBadge);
-      }
-
-      if (matchesUserLanguage(item)) {
-        const matchBadge = document.createElement("span");
-        matchBadge.className = "badge badge-match";
-        matchBadge.textContent = item.language === "multi"
-          ? `${t(state.locale.lang, "shipsTo")} ${state.locale.country}`
-          : t(state.locale.lang, "matchesLocale");
-        badges.append(matchBadge);
-      }
-
-      const h3 = document.createElement("h3");
-      const h3Link = document.createElement("a");
-      h3Link.className = "card-title-link";
-      h3Link.href = `${rootPrefix}p/${item.id}/`;
-      h3Link.textContent = item.title;
-      h3.append(h3Link);
-
-      header.append(badges, h3);
-
-      const bodyWrap = document.createElement("div");
-      const desc = document.createElement("p");
-      desc.className = "card-desc";
-      desc.textContent = item.description;
-      bodyWrap.append(desc);
-
-      const metaParts = [];
-      if (item.platform) metaParts.push(item.platform);
-      if (item.platforms) metaParts.push(item.platforms[0]);
-      if (item.languageLabel) metaParts.push(item.languageLabel);
-      if (item.filament) metaParts.push(`${item.filament}${item.dims ? ` · ${item.dims}` : ""}`);
-      if (metaParts.length) {
-        const meta = document.createElement("p");
-        meta.className = "card-meta";
-        meta.textContent = metaParts.join(" · ");
-        bodyWrap.append(meta);
-      }
-
-      const mLinks = Array.isArray(item.links) && item.links.length
-        ? item.links
-        : (item.url ? [{ label: item.storeLabel || item.platform || "Store", url: item.url, asin: item.asin }] : []);
-      if (mLinks.length || item.id) {
-        const mWrap = document.createElement("div");
-        mWrap.className = "card-markets";
-        const mLbl = document.createElement("span");
-        mLbl.className = "card-markets-label";
-        mLbl.textContent = "Shop & Links:";
-        mWrap.append(mLbl);
-        for (const lnk of mLinks) {
-          const ma = document.createElement("a");
-          ma.className = "market-pill";
-          ma.href = localizeProductUrl({ ...item, url: lnk.url, asin: lnk.asin || item.asin }, state.locale.lang, state.locale.country);
-          ma.target = "_blank";
-          ma.rel = "noopener";
-          ma.textContent = String(lnk.label || "Buy")
-            .replace("Buy Now · Stripe Checkout (Use XMAS20)", "Stripe Instant")
-            .replace("Add 2-3 Day Rush Priority Shipping ($9.95)", "2-3D Rush ($9.95)");
-          mWrap.append(ma);
-        }
-        if (item.id) {
-          const detailPill = document.createElement("a");
-          detailPill.className = "market-pill market-pill-detail";
-          detailPill.href = `p/${encodeURIComponent(item.id)}/`;
-          detailPill.textContent = "Detail /p/";
-          mWrap.append(detailPill);
-
-          const goPill = document.createElement("a");
-          goPill.className = "market-pill market-pill-go";
-          goPill.href = `go/${encodeURIComponent(item.id)}/`;
-          goPill.target = "_blank";
-          goPill.rel = "noopener";
-          goPill.textContent = "Share /go/";
-          mWrap.append(goPill);
-        }
-        bodyWrap.append(mWrap);
-      }
-
-      const priceP = document.createElement("p");
-      priceP.className = "card-price";
-      if (item.priceLabel) {
-        priceP.textContent = item.priceLabel;
-      } else {
-        const fmt = formatPrice(item.priceUsd, state.locale.country, state.locale.lang);
-        priceP.textContent = fmt.primary;
-        if (fmt.estimate) {
-          const sm = document.createElement("small");
-          sm.textContent = fmt.estimate;
-          priceP.append(sm);
-        }
-      }
-      bodyWrap.append(priceP);
-
-      const footer = document.createElement("footer");
-
-      if (item.stripeUrl) {
-        const buyLink = document.createElement("a");
-        buyLink.className = "btn btn-primary";
-        buyLink.href = item.stripeUrl;
-        buyLink.target = "_blank";
-        buyLink.rel = "noopener";
-        buyLink.textContent = "Buy Now · Stripe";
-        buyLink.setAttribute("aria-label", `Buy Now · Stripe — ${item.title}`);
-        footer.append(buyLink);
-
-        const cartBtnMini = document.createElement("button");
-        cartBtnMini.type = "button";
-        cartBtnMini.className = "btn btn-secondary";
-        cartBtnMini.textContent = "+ Cart";
-        cartBtnMini.setAttribute("aria-label", `+ Cart — ${item.title}`);
-        cartBtnMini.addEventListener("click", () => {
-          state.cart[item.sku] = (state.cart[item.sku] || 0) + 1;
-          updateCartCount();
-          trackAddToCart(item, 1);
-        });
-        footer.append(cartBtnMini);
-      } else if (item.division === "prints") {
-        const orderBtn = document.createElement("button");
-        orderBtn.type = "button";
-        orderBtn.className = "btn btn-primary";
-        orderBtn.textContent = t(state.locale.lang, "orderPrint");
-        orderBtn.addEventListener("click", () => {
-          state.cart[item.sku] = (state.cart[item.sku] || 0) + 1;
-          updateCartCount();
-          trackAddToCart(item, 1);
-          openCartModal();
-        });
-        footer.append(orderBtn);
-      } else {
-        const primaryUrl = localizeProductUrl(item, state.locale.lang, state.locale.country);
-        const link = document.createElement("a");
-        link.className = "btn btn-primary";
-        link.href = primaryUrl;
-        link.target = "_blank";
-        link.rel = "noopener";
-        link.textContent = item.links?.[0]?.label || t(state.locale.lang, "buyDigital");
-        link.setAttribute("aria-label", `${link.textContent}: ${item.title}`);
-        footer.append(link);
-      }
-
-      const pageBtn = document.createElement("a");
-      pageBtn.className = "btn btn-secondary";
-      pageBtn.href = `${rootPrefix}p/${item.id}/`;
-      pageBtn.textContent = "Product Page";
-      pageBtn.setAttribute("aria-label", `Product Page — ${item.title}`);
-      footer.append(pageBtn);
-
-      const detailBtn = document.createElement("button");
-      detailBtn.type = "button";
-      detailBtn.className = "btn btn-secondary";
-      const slideTotal = resolveGallery(item, state.catalog?.fallbackGalleries).length;
-      detailBtn.textContent = `Gallery (${slideTotal})`;
-      detailBtn.setAttribute("aria-label", `Gallery (${slideTotal}) — ${item.title}`);
-      detailBtn.addEventListener("click", () => openDetailModal(item, galleryCtrl.currentIndex()));
-      footer.append(detailBtn);
-
-      card.append(header, bodyWrap, footer);
+      populateCard(card, item);
       frag.append(card);
     }
 
@@ -1031,6 +1170,25 @@ export async function initStorefront(rootPrefix = "") {
   };
   for (const chip of giftChips) {
     chip.addEventListener("click", () => setGiftFilter(chip.dataset.gift || "all"));
+  }
+  const matChips = Array.from(document.querySelectorAll("#material-filter-bar .mat-chip"));
+  const setMaterialFilter = (nextMat) => {
+    state.materialFilter = nextMat || "all";
+    state.shownLimit = PAGE_SIZE;
+    for (const c of matChips) {
+      c.setAttribute("aria-pressed", String(c.dataset.material === state.materialFilter));
+    }
+    if (state.materialFilter !== "all" && state.division !== "prints" && state.division !== "all") {
+      const printsTab = tabs.find((tb) => tb.dataset.division === "prints");
+      if (printsTab) {
+        selectTab(printsTab);
+        return;
+      }
+    }
+    renderCatalog();
+  };
+  for (const mc of matChips) {
+    mc.addEventListener("click", () => setMaterialFilter(mc.dataset.material || "all"));
   }
   document.querySelectorAll("[data-jump-gift]").forEach((btn) => {
     btn.addEventListener("click", () => {

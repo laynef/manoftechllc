@@ -622,8 +622,17 @@ def convert_images() -> dict[str, str]:
 def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
     raw = json.loads(PRINTS_JSON.read_text(encoding="utf-8"))
     out = []
-    stl_galleries = stl_renderer.build_all_print_galleries(raw["products"])
-    products_by_sku = {p["sku"]: p for p in raw["products"]}
+    # Only stocked tri-material hardware (White PLA loaded now, Black PLA, Black PA 612 CF)
+    sellable_raw = [
+        p
+        for p in raw["products"]
+        if bool(p.get("available_now"))
+        and p.get("status", "active") == "active"
+        and p.get("filament_key") in {"white_pla", "black_pla", "pa612_cf"}
+    ]
+    stl_galleries = stl_renderer.build_all_print_galleries(sellable_raw)
+    products_by_sku = {p["sku"]: p for p in sellable_raw}
+    all_products_by_sku = {p["sku"]: p for p in raw["products"]}
 
     stripe_by_sku: dict[str, str] = {}
     bundles_raw: list[dict] = []
@@ -732,8 +741,20 @@ def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
         pl_url = str(b.get("payment_link") or "").strip()
         if not bsku or not pl_url.startswith("https://buy.stripe.com/"):
             continue
+        fam_id = str(b.get("bundle_family") or re.sub(r"^(?:WHT|CF)-", "", bsku)).strip()
+        fil_key = str(b.get("filament_key") or ("white_pla" if bsku.startswith("WHT-") else ("pa612_cf" if bsku.startswith("CF-") else "black_pla"))).strip()
+        fil_label = str(b.get("filament") or {
+            "white_pla": "White PLA (Bundle Set)",
+            "black_pla": "Black PLA (Bundle Set)",
+            "pa612_cf": "Black PA 612 CF (Bundle Set)",
+        }.get(fil_key, "Black PLA (Bundle Set)"))
+        fil_short = fil_label.replace(" (Bundle Set)", "")
         inc_skus = [it["sku"] for it in (b.get("items") or []) if it.get("sku")]
-        bm = bundle_meta.get(bsku, {})
+        bm = bundle_meta.get(fam_id, {})
+        base_desc = bm.get("desc") or f"ForgeLayer Studio multi-piece gift bundle ({bsku})."
+        if fil_key != "black_pla":
+            target_pfx = "WHT-" if fil_key == "white_pla" else "CF-"
+            base_desc = base_desc.replace("Matte Black PLA", fil_short).replace("BLK-", target_pfx)
         bundle_price = round(float(b.get("unit_amount_cents", 0)) / 100.0, 2)
         gallery = stl_renderer.render_collection_gallery(
             bsku,
@@ -743,6 +764,8 @@ def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
             products_by_sku,
             is_digital=False,
             price_usd=bundle_price,
+            filament=fil_short,
+            filament_key=fil_key,
         )
         out.append({
             "id": f"print-{bsku.lower()}",
@@ -750,15 +773,18 @@ def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
             "division": "prints",
             "title": b.get("name") or bsku,
             "category": bm.get("category", "Holiday & Gift Bundles"),
-            "filament": "Black PLA (Bundle Set)",
-            "phase": 1,
+            "filament": fil_label,
+            "filamentKey": fil_key,
+            "designFamily": fam_id,
+            "familyBaseName": re.sub(r"\s+—\s+(White PLA|Black PA 612 CF)$", "", str(b.get("name") or fam_id)).replace("Matte Black ", ""),
+            "phase": 1 if fil_key in ("white_pla", "black_pla") else 2,
             "isBundle": True,
             "availableNow": True,
-            "priceUsd": round(float(b.get("unit_amount_cents", 0)) / 100.0, 2),
+            "priceUsd": bundle_price,
             "bundleNote": bm.get("note", "Save ~10% bundle discount · Ships together in 1 box"),
-            "description": bm.get("desc") or f"ForgeLayer Studio multi-piece gift bundle ({bsku}).",
-            "dims": "Multi-piece boxed set",
-            "tags": ["christmas", "holiday", "gift", "bundle", bsku.lower()],
+            "description": base_desc,
+            "dims": f"Multi-piece {fil_short} boxed set",
+            "tags": ["christmas", "holiday", "gift", "bundle", bsku.lower(), fam_id.lower(), fil_key.replace("_", "-")],
             "image": gallery[0],
             "gallery": gallery,
             "language": "multi",
@@ -774,7 +800,7 @@ def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
             ],
         })
 
-    for p in raw["products"]:
+    for p in sellable_raw:
         sku = p["sku"]
         bbox = p.get("cad_stats", {}).get("bbox_mm", {})
         dims = f"{bbox.get('x', 0):.0f}×{bbox.get('y', 0):.0f}×{bbox.get('z', 0):.0f} mm" if bbox else ""
@@ -835,7 +861,7 @@ def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
                 d.get("name") or dsku,
                 d.get("bundle_note", "Instant STL + 3MF ZIP · No Shipping Wait"),
                 list(d.get("included_skus") or []),
-                products_by_sku,
+                all_products_by_sku,
                 is_digital=True,
                 price_usd=dig_price,
             )
@@ -866,6 +892,9 @@ def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
                 "links": [{"label": "Buy STL Pack · Instant Download (Use XMAS20)", "url": pl_url, "type": "stripe"}],
             }
             out.append(dentry)
+
+    # Flush all queued bundle/collection local AI lifestyle renders in one persistent MPS pass
+    stl_renderer.flush_collection_ai_jobs()
 
     # Add Holiday Priority Rush Express Upgrade SKU with unique visual cards
     rush_gallery = stl_renderer.render_priority_rush_gallery()

@@ -64,18 +64,72 @@ def compute_normals(tris: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return fn_unit, out_n
 
 
-def _material_colors(sku: str, filament: str) -> tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]]:
-    """Return (mesh_rgb, studio_bg_rgb, accent_rgb) tailored to filament finish."""
+def _filament_key_from(sku: str, filament: str) -> str:
     low = f"{sku} {filament}".lower()
     if sku.startswith("WHT-") or "white" in low:
-        return (236, 240, 247), (26, 33, 48), (59, 130, 246)
+        return "white_pla"
     if sku.startswith("CLR-") or "clear" in low or "frosted" in low:
-        return (182, 218, 242), (22, 32, 48), (56, 189, 248)
-    if sku.startswith("DUO-") or "dual" in low or "gold" in low:
-        return (202, 158, 86), (26, 31, 44), (245, 158, 11)
+        return "clear_pla"
     if sku.startswith("CF-") or "carbon" in low or "612" in low:
-        return (56, 63, 73), (246, 248, 251), (29, 78, 216)
-    return (39, 43, 52), (249, 250, 252), (29, 78, 216)
+        return "pa612_cf"
+    return "black_pla"
+
+
+def _material_colors(sku: str, filament: str) -> tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]]:
+    """Return (mesh_rgb, studio_bg_rgb, accent_rgb) tailored to filament finish."""
+    mkey = _filament_key_from(sku, filament)
+    if mkey == "white_pla":
+        return (245, 247, 250), (244, 246, 250), (37, 99, 235)
+    if mkey == "clear_pla":
+        return (182, 218, 242), (22, 32, 48), (56, 189, 248)
+    if mkey == "pa612_cf":
+        return (58, 63, 72), (22, 29, 41), (56, 189, 248)
+    return (28, 31, 38), (248, 249, 251), (29, 78, 216)
+
+
+def _apply_cf_micrograin(rgba: Image.Image, seed: int = 17) -> Image.Image:
+    """Apply subtle anisotropic matte carbon-fiber speckle onto opaque polymer pixels."""
+    arr = np.array(rgba, dtype=np.int16)
+    alpha = arr[:, :, 3]
+    mask = alpha > 20
+    if not np.any(mask):
+        return rgba
+    rng = np.random.default_rng(seed)
+    h, w = alpha.shape
+    noise = rng.normal(0.0, 14.0, size=(h, w))
+    streak = np.roll(noise, 1, axis=1) * 0.45 + noise * 0.55
+    for ch in range(3):
+        arr[:, :, ch] = np.where(mask, np.clip(arr[:, :, ch] + streak, 16, 238), arr[:, :, ch])
+    return Image.fromarray(arr.astype(np.uint8), "RGBA")
+
+
+def _ai_stamp_dir() -> Path:
+    d = local_ai_studio.ASSETS_AI_CACHE / "hero_i2i_v2"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _hero_in_dir() -> Path:
+    d = local_ai_studio.ASSETS_AI_CACHE / "hero_inputs"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _previews_mirror_path(sku: str) -> Path:
+    return PRINTS_BASE / "marketing_assets" / "previews" / f"{sku}_cad.png"
+
+
+_COLLECTION_AI_JOBS: list[dict[str, Any]] = []
+
+
+def flush_collection_ai_jobs() -> int:
+    """Run batched local sd-turbo img2img enhancement for all queued bundle/collection scenes."""
+    global _COLLECTION_AI_JOBS
+    jobs = list(_COLLECTION_AI_JOBS)
+    _COLLECTION_AI_JOBS.clear()
+    if not jobs:
+        return 0
+    return local_ai_studio.enhance_print_renders_batch(jobs)
 
 
 def render_mesh_rgba(
@@ -348,6 +402,18 @@ def _render_promo_card(
     )
     card.paste(thumb_comp, (72, 256))
 
+    swatches = [
+        ("WHITE PLA", (245, 247, 250), (30, 41, 59)),
+        ("BLACK PLA", (28, 31, 38), (248, 250, 252)),
+        ("PA 612 CF", (58, 63, 72), (125, 211, 252)),
+    ]
+    sw_x = 72
+    f_sw = local_ai_studio.load_font(13, bold=True, mono=True)
+    for sw_lbl, sw_rgb, sw_txt in swatches:
+        dr.rounded_rectangle((sw_x, 650, sw_x + 132, 718), radius=10, fill=sw_rgb, outline=(148, 163, 184, 180), width=2)
+        dr.text((sw_x + 12, 676), sw_lbl, font=f_sw, fill=sw_txt)
+        sw_x += 144
+
     note = prod.get("bundle_note") or "Multi-pack saves 10-20% when bundled"
     bullets = [
         f"✓  Value Option: {note}",
@@ -422,12 +488,12 @@ def _render_spec_card(
     return card
 
 
-def _render_single_sku_worker(prod: dict[str, Any]) -> tuple[str, list[str]]:
+def _render_single_sku_worker(prod: dict[str, Any]) -> tuple[str, list[str], dict[str, Any] | None]:
     sku = prod["sku"]
     ASSETS_PRINTS.mkdir(parents=True, exist_ok=True)
     stl_path = find_stl(sku)
     if not stl_path:
-        return sku, []
+        return sku, [], None
 
     base_webp = ASSETS_PRINTS / f"{sku}.webp"
     life_webp = ASSETS_PRINTS / f"{sku}-lifestyle.webp"
@@ -443,14 +509,26 @@ def _render_single_sku_worker(prod: dict[str, Any]) -> tuple[str, list[str]]:
             lp.unlink(missing_ok=True)
 
     ai_scene_p = local_ai_studio._scene_cache_path(f"print-{sku.lower()}")
+    ai_stamp_p = _ai_stamp_dir() / f"{sku}.ok"
+    mkey = _filament_key_from(sku, prod.get("filament", ""))
     src_mtime = max(
         stl_path.stat().st_mtime,
         ai_scene_p.stat().st_mtime if ai_scene_p.exists() else 0.0,
     )
+    force_regen = os.environ.get("MANOFTECH_AI_REGEN") == "1"
+    need_hero_ai = (
+        force_regen
+        or not base_webp.exists()
+        or base_webp.stat().st_size < 2000
+        or stl_path.stat().st_mtime > base_webp.stat().st_mtime
+        or not ai_stamp_p.exists()
+        or stl_path.stat().st_mtime > ai_stamp_p.stat().st_mtime
+    )
     all_targets = (base_webp, life_webp, meas_webp, feat_webp, promo_webp, spec_webp)
-    need_any = any(not p.exists() or p.stat().st_size < 2000 or src_mtime > p.stat().st_mtime for p in all_targets)
+    need_other = force_regen or any(not p.exists() or p.stat().st_size < 2000 or src_mtime > p.stat().st_mtime for p in all_targets[1:])
 
-    if need_any:
+    hero_ai_job: dict[str, Any] | None = None
+    if need_hero_ai or need_other:
         tris = load_stl_triangles(stl_path)
         fn_unit, vnorms = compute_normals(tris)
         mesh_rgb, bg_rgb, accent_rgb = _material_colors(sku, prod.get("filament", ""))
@@ -460,36 +538,80 @@ def _render_single_sku_worker(prod: dict[str, Any]) -> tuple[str, list[str]]:
         azim_h = 38.0 + ((seed % 11) - 5) * 3.0
         elev_h = 22.0 + ((seed // 11) % 5 - 2) * 1.5
         cut_hero, bbox_hero = render_mesh_rgba(tris, fn_unit, vnorms, azim_h, elev_h, mesh_rgb, w=1200, h=900, zoom=0.76)
+        if mkey == "pa612_cf":
+            cut_hero = _apply_cf_micrograin(cut_hero, seed=seed)
 
-        if not base_webp.exists() or base_webp.stat().st_size < 2000 or stl_path.stat().st_mtime > base_webp.stat().st_mtime:
-            studio_bg = _studio_backdrop(bg_rgb, 1200, 900)
-            s1, _ = local_ai_studio.composite_grounded(studio_bg, cut_hero, bbox_hero, ground_y=710, scale_w=0.64, scale_h=0.58, shadow_strength=0.45)
-            dr1 = ImageDraw.Draw(s1, "RGBA")
-            local_ai_studio.pill_text(dr1, (26, 26), sku, local_ai_studio.load_font(14, bold=True, mono=True), (226, 232, 240, 230), (30, 41, 59, 255), pad_x=14, pad_y=7, radius=10)
-            local_ai_studio.atomic_save_webp(s1, base_webp, quality=86, method=4)
+        if need_hero_ai:
+            plate_key = mkey if mkey in local_ai_studio.MATERIAL_STUDIO_PLATES else "black_pla"
+            plate_prompts = local_ai_studio.MATERIAL_STUDIO_PLATES[plate_key]["bg_prompts"]
+            plate_idx = seed % len(plate_prompts)
+            plate_path = local_ai_studio.ASSETS_AI_CACHE / f"studio_plate_{plate_key}_{plate_idx}.webp"
+            if plate_path.exists():
+                with Image.open(plate_path) as pl_im:
+                    plate_bg = pl_im.convert("RGB")
+            else:
+                plate_bg = _studio_backdrop(bg_rgb, 576, 432)
 
-        if not life_webp.exists() or life_webp.stat().st_size < 2000 or src_mtime > life_webp.stat().st_mtime:
+            cut_small = cut_hero.resize((576, 432), Image.Resampling.LANCZOS)
+            bs_small = (
+                int(bbox_hero[0] * 576 / 1200),
+                int(bbox_hero[1] * 432 / 900),
+                int(bbox_hero[2] * 576 / 1200),
+                int(bbox_hero[3] * 432 / 900),
+            )
+            comp_small, _ = local_ai_studio.composite_grounded(
+                plate_bg,
+                cut_small,
+                bs_small,
+                W=576,
+                H=432,
+                ground_y=int(432 * 0.86),
+                scale_w=0.68,
+                scale_h=0.66,
+                shadow_strength=0.66,
+            )
+            in_png = _hero_in_dir() / f"{sku}.png"
+            comp_small.save(in_png, "PNG")
+            short_mat = {"white_pla": "WHITE PLA", "black_pla": "BLACK PLA", "pa612_cf": "PA 612 CF"}.get(mkey, mkey.upper())
+            badge_bg = (248, 250, 252, 232) if mkey == "white_pla" else ((30, 41, 59, 232) if mkey == "pa612_cf" else (15, 23, 42, 232))
+            badge_fg = (15, 23, 42, 255) if mkey == "white_pla" else ((125, 211, 252, 255) if mkey == "pa612_cf" else (248, 250, 252, 255))
+            hero_ai_job = {
+                "sku": sku,
+                "input_path": in_png,
+                "out_webp": base_webp,
+                "stamp_path": ai_stamp_p,
+                "mirror_png": _previews_mirror_path(sku),
+                "prompt": local_ai_studio.MATERIAL_STUDIO_PLATES[plate_key]["i2i_prompt"],
+                "seed": seed,
+                "badge_sku": f"{sku} · {short_mat}",
+                "badge_bg": badge_bg,
+                "badge_fg": badge_fg,
+            }
+
+        if force_regen or not life_webp.exists() or life_webp.stat().st_size < 2000 or src_mtime > life_webp.stat().st_mtime:
             ai_bg = local_ai_studio.get_scene_image({"id": f"print-{sku.lower()}", **prod})
             cut_life, bbox_life = render_mesh_rgba(tris, fn_unit, vnorms, -38, 20, mesh_rgb, w=1200, h=900, zoom=0.74, warm_tint=(1.03, 1.01, 0.98))
-            s2, _ = local_ai_studio.composite_grounded(ai_bg, cut_life, bbox_life, ground_y=712, scale_w=0.45, scale_h=0.44, shadow_strength=0.64)
+            if mkey == "pa612_cf":
+                cut_life = _apply_cf_micrograin(cut_life, seed=seed + 3)
+            s2, _ = local_ai_studio.composite_grounded(ai_bg, cut_life, bbox_life, ground_y=712, scale_w=0.48, scale_h=0.46, shadow_strength=0.66)
             dr2 = ImageDraw.Draw(s2, "RGBA")
             local_ai_studio.pill_text(dr2, (32, 32), f"{sku} · {prod.get('filament', 'Black PLA').upper()}", local_ai_studio.load_font(16, bold=True, mono=True), (15, 23, 42, 220))
             local_ai_studio.atomic_save_webp(s2, life_webp, quality=86, method=4)
 
-        if not meas_webp.exists() or meas_webp.stat().st_size < 2000 or stl_path.stat().st_mtime > meas_webp.stat().st_mtime:
+        if force_regen or not meas_webp.exists() or meas_webp.stat().st_size < 2000 or stl_path.stat().st_mtime > meas_webp.stat().st_mtime:
             local_ai_studio.atomic_save_webp(_render_measurements_card(tris, fn_unit, vnorms, prod, mesh_rgb), meas_webp, quality=86, method=4)
 
-        if not feat_webp.exists() or feat_webp.stat().st_size < 2000 or stl_path.stat().st_mtime > feat_webp.stat().st_mtime:
+        if force_regen or not feat_webp.exists() or feat_webp.stat().st_size < 2000 or stl_path.stat().st_mtime > feat_webp.stat().st_mtime:
             local_ai_studio.atomic_save_webp(_render_features_card(tris, fn_unit, vnorms, prod, mesh_rgb), feat_webp, quality=86, method=4)
 
-        if not promo_webp.exists() or promo_webp.stat().st_size < 2000 or stl_path.stat().st_mtime > promo_webp.stat().st_mtime:
+        if force_regen or not promo_webp.exists() or promo_webp.stat().st_size < 2000 or stl_path.stat().st_mtime > promo_webp.stat().st_mtime:
             local_ai_studio.atomic_save_webp(_render_promo_card(cut_hero, bbox_hero, prod, has_stripe=has_stripe), promo_webp, quality=86, method=4)
 
-        if not spec_webp.exists() or spec_webp.stat().st_size < 2000 or stl_path.stat().st_mtime > spec_webp.stat().st_mtime:
+        if force_regen or not spec_webp.exists() or spec_webp.stat().st_size < 2000 or stl_path.stat().st_mtime > spec_webp.stat().st_mtime:
             local_ai_studio.atomic_save_webp(_render_spec_card(tris, fn_unit, vnorms, prod, mesh_rgb, bg_rgb, accent_rgb), spec_webp, quality=86, method=4)
 
-    gallery = [p.relative_to(ROOT).as_posix() for p in all_targets if p.exists()]
-    return sku, gallery
+    gallery = [p.relative_to(ROOT).as_posix() for p in all_targets]
+    return sku, gallery, hero_ai_job
 
 
 def render_collection_gallery(
@@ -501,9 +623,12 @@ def render_collection_gallery(
     *,
     is_digital: bool = False,
     price_usd: float = 0.0,
+    filament: str = "Black PLA",
+    filament_key: str = "",
 ) -> list[str]:
-    """Generate >= 6 unique 1200x900 Amazon-grade visuals per physical bundle or digital STL pack."""
+    """Generate >= 6 unique 1200x900 Amazon-grade visuals per physical bundle (tri-material) or digital STL pack."""
     ASSETS_PRINTS.mkdir(parents=True, exist_ok=True)
+    local_ai_studio.ensure_material_studio_plates()
     results: list[str] = []
     valid_skus = [s for s in child_skus if find_stl(s) is not None or (ASSETS_PRINTS / f"{s}.webp").exists()]
     if not valid_skus:
@@ -511,15 +636,27 @@ def render_collection_gallery(
 
     W, H = 1200, 900
     col_id = f"print-{collection_sku.lower()}"
+    mkey = filament_key or _filament_key_from(collection_sku, filament)
+    if is_digital:
+        mkey = "digital"
+    force_regen = os.environ.get("MANOFTECH_AI_REGEN") == "1"
+    ai_stamp_p = _ai_stamp_dir() / f"{collection_sku}.ok"
+    mrgb, _, _ = _material_colors(collection_sku, filament)
+    short_mat = {"white_pla": "WHITE PLA", "black_pla": "BLACK PLA", "pa612_cf": "PA 612 CF"}.get(mkey, "DIGITAL STL")
 
-    # 1. Dedicated Collection Hero Montage (ONLY its child SKUs)
+    # 1. Dedicated Collection Hero Montage (ONLY its child SKUs in this exact material)
     hero_out = ASSETS_PRINTS / f"{collection_sku}-hero.webp"
-    if not hero_out.exists() or hero_out.stat().st_size < 2000:
-        canvas = Image.new("RGB", (W, H), (15, 23, 42))
+    if force_regen or not hero_out.exists() or hero_out.stat().st_size < 2000 or not ai_stamp_p.exists():
+        bg_col = (19, 27, 43) if mkey == "pa612_cf" else (15, 23, 42)
+        canvas = Image.new("RGB", (W, H), bg_col)
         dr = ImageDraw.Draw(canvas)
-        accent = (13, 148, 136) if is_digital else (220, 38, 38)
+        accent = (13, 148, 136) if is_digital else ((56, 189, 248) if mkey == "pa612_cf" else ((241, 245, 249) if mkey == "white_pla" else (220, 38, 38)))
         dr.rectangle((0, 0, W, 12), fill=accent)
-        badge_txt = "INSTANT STL/3MF CREATOR VAULT" if is_digital else "CHRISTMAS GIFT BUNDLE · SAVE UP TO 20%"
+        badge_txt = (
+            "INSTANT STL/3MF CREATOR VAULT"
+            if is_digital
+            else f"{short_mat} GIFT & HARDWARE BUNDLE · SAVE UP TO 28%"
+        )
         dr.text((44, 34), f"{badge_txt}  ·  {collection_sku}", font=local_ai_studio.load_font(17, bold=True, mono=True), fill=(147, 197, 253))
         y = 66
         for ln in local_ai_studio.wrap_text(dr, title, local_ai_studio.load_font(34, bold=True), W - 88, max_lines=2):
@@ -537,6 +674,7 @@ def render_collection_gallery(
         tw = (avail_w - pad * (cols - 1)) // cols
         th = (avail_h - pad * (rows - 1)) // rows
 
+        tile_bg = (24, 33, 52)
         for i, csku in enumerate(tiles):
             r_idx, c_idx = divmod(i, cols)
             x0 = 44 + c_idx * (tw + pad)
@@ -546,7 +684,7 @@ def render_collection_gallery(
                 with Image.open(img_p) as cim:
                     cimg = cim.convert("RGB")
                     cimg.thumbnail((tw - 16, th - 36), Image.Resampling.LANCZOS)
-                    dr.rounded_rectangle((x0, y0, x0 + tw, y0 + th), radius=14, fill=(246, 248, 251))
+                    dr.rounded_rectangle((x0, y0, x0 + tw, y0 + th), radius=14, fill=tile_bg)
                     px = x0 + (tw - cimg.width) // 2
                     py = y0 + (th - 34 - cimg.height) // 2
                     canvas.paste(cimg, (px, py))
@@ -555,18 +693,37 @@ def render_collection_gallery(
                     dr.rectangle((x0, y0 + th - 34, x0 + tw, y0 + th), fill=(17, 24, 39))
                     dr.text((x0 + 12, y0 + th - 26), f"{csku}: {cname}", font=local_ai_studio.load_font(14, bold=True, mono=True), fill=(226, 232, 240))
         local_ai_studio.atomic_save_webp(canvas, hero_out, quality=86, method=4)
+        mp_bundle = _previews_mirror_path(collection_sku)
+        mp_bundle.parent.mkdir(parents=True, exist_ok=True)
+        tmp_p = mp_bundle.with_name(f".{mp_bundle.stem}.{os.getpid()}.tmp.png")
+        try:
+            canvas.resize((760, 570), Image.Resampling.LANCZOS).save(tmp_p, "PNG", optimize=True)
+            os.replace(tmp_p, mp_bundle)
+        except Exception:
+            tmp_p.unlink(missing_ok=True)
     results.append(hero_out.relative_to(ROOT).as_posix())
 
-    # 2. Local sd-turbo Multi-Piece Realistic Bundle Scene
+    # 2. Local sd-turbo Multi-Piece Realistic Bundle Scene (queued for batched img2img refinement)
     life_out = ASSETS_PRINTS / f"{collection_sku}-lifestyle.webp"
-    if not life_out.exists() or life_out.stat().st_size < 2000:
-        ai_bg = local_ai_studio.get_scene_image({"id": col_id, "division": "prints", "category": "Holiday & Gift Bundles", "title": title, "isBundle": not is_digital})
-        base = ai_bg.resize((W, H), Image.Resampling.LANCZOS).convert("RGB")
+    if force_regen or not life_out.exists() or life_out.stat().st_size < 2000 or not ai_stamp_p.exists():
+        plate_key = mkey if mkey in local_ai_studio.MATERIAL_STUDIO_PLATES else "black_pla"
+        seed = local_ai_studio.deterministic_seed(collection_sku)
+        if is_digital:
+            ai_bg = local_ai_studio.get_scene_image({"id": col_id, "division": "prints", "category": "Holiday & Gift Bundles", "title": title, "filament": filament, "isBundle": False})
+        else:
+            plate_prompts = local_ai_studio.MATERIAL_STUDIO_PLATES[plate_key]["bg_prompts"]
+            plate_p = local_ai_studio.ASSETS_AI_CACHE / f"studio_plate_{plate_key}_{seed % len(plate_prompts)}.webp"
+            if plate_p.exists():
+                with Image.open(plate_p) as pim:
+                    ai_bg = pim.convert("RGB")
+            else:
+                ai_bg = local_ai_studio.get_scene_image({"id": col_id, "division": "prints", "category": "Holiday & Gift Bundles", "title": title, "filament": filament, "isBundle": True})
+
+        base = ai_bg.resize((576, 432), Image.Resampling.LANCZOS).convert("RGB")
         lead_skus = valid_skus[:3]
         n_lead = len(lead_skus)
-        x_slots = [-260, 260, 0] if n_lead == 3 else ([-190, 190] if n_lead == 2 else [0])
-        scales = [0.34, 0.34, 0.38] if n_lead == 3 else ([0.40, 0.40] if n_lead == 2 else [0.54])
-        # Render back piece first if 3 pieces
+        x_slots = [-130, 130, 0] if n_lead == 3 else ([-95, 95] if n_lead == 2 else [0])
+        scales = [0.36, 0.36, 0.40] if n_lead == 3 else ([0.42, 0.42] if n_lead == 2 else [0.56])
         order_idx = [0, 1, 2] if n_lead == 3 else list(range(n_lead))
         for idx_i in order_idx:
             csku = lead_skus[idx_i]
@@ -574,19 +731,42 @@ def render_collection_gallery(
             if stl_p:
                 tris = load_stl_triangles(stl_p)
                 fn_unit, vnorms = compute_normals(tris)
-                mrgb, _, _ = _material_colors(csku, "Black PLA")
-                cut_m, bm = render_mesh_rgba(tris, fn_unit, vnorms, -35 + idx_i * 22, 22, mrgb, w=700, h=600, zoom=0.72)
-                gy = 700 if (n_lead == 3 and idx_i == 2) else 770
-                base, _ = local_ai_studio.composite_grounded(base, cut_m, bm, W=W, H=H, ground_y=gy, scale_w=scales[idx_i], scale_h=scales[idx_i], shadow_strength=0.60, x_offset=x_slots[idx_i])
-        dr_l = ImageDraw.Draw(base, "RGBA")
-        tag_lbl = f"{collection_sku} · {len(valid_skus)}-MODEL {'DIGITAL STL PACK' if is_digital else 'GIFT BUNDLE'}"
-        local_ai_studio.pill_text(dr_l, (32, 32), tag_lbl, local_ai_studio.load_font(16, bold=True, mono=True), (15, 23, 42, 220))
-        local_ai_studio.atomic_save_webp(base, life_out, quality=86, method=4)
+                cut_m, bm = render_mesh_rgba(tris, fn_unit, vnorms, -35 + idx_i * 22, 22, mrgb, w=576, h=432, zoom=0.72)
+                if mkey == "pa612_cf":
+                    cut_m = _apply_cf_micrograin(cut_m, seed=seed + idx_i)
+                gy = int(432 * 0.78) if (n_lead == 3 and idx_i == 2) else int(432 * 0.88)
+                base, _ = local_ai_studio.composite_grounded(base, cut_m, bm, W=576, H=432, ground_y=gy, scale_w=scales[idx_i], scale_h=scales[idx_i], shadow_strength=0.64, x_offset=x_slots[idx_i])
+
+        in_png = _hero_in_dir() / f"{collection_sku}-lifestyle.png"
+        base.save(in_png, "PNG")
+        badge_bg = (248, 250, 252, 232) if mkey == "white_pla" else ((30, 41, 59, 232) if mkey == "pa612_cf" else (15, 23, 42, 232))
+        badge_fg = (15, 23, 42, 255) if mkey == "white_pla" else ((125, 211, 252, 255) if mkey == "pa612_cf" else (248, 250, 252, 255))
+        ai_prompt_col = (
+            "warm sunlit Scandinavian oak architectural engineering desk flatlay of precision 3D printed reference parts beside blueprint notebook, soft contact shadow, clean commercial studio photo, no text"
+            if is_digital
+            else local_ai_studio.MATERIAL_STUDIO_PLATES[plate_key]["i2i_prompt"]
+        )
+        _COLLECTION_AI_JOBS.append({
+            "sku": collection_sku,
+            "input_path": in_png,
+            "out_webp": life_out,
+            "stamp_path": ai_stamp_p,
+            "mirror_png": None,
+            "prompt": ai_prompt_col,
+            "seed": seed + 77,
+            "badge_sku": collection_sku if is_digital else f"{collection_sku} · {short_mat}",
+            "badge_bg": badge_bg,
+            "badge_fg": badge_fg,
+        })
+        hi_fb = base.resize((W, H), Image.Resampling.LANCZOS)
+        dr_l = ImageDraw.Draw(hi_fb, "RGBA")
+        local_ai_studio.pill_text(dr_l, (26, 26), f"{collection_sku} · {short_mat}", local_ai_studio.load_font(15, bold=True, mono=True), badge_bg, badge_fg, pad_x=14, pad_y=8, radius=10)
+        local_ai_studio.atomic_save_webp(hi_fb, life_out, quality=86, method=4)
     results.append(life_out.relative_to(ROOT).as_posix())
 
     # 3. Bundle Savings & XMAS20 Value Breakdown Card
     val_out = ASSETS_PRINTS / f"{collection_sku}-value.webp"
-    if not val_out.exists() or val_out.stat().st_size < 2000:
+    if force_regen or not val_out.exists() or val_out.stat().st_size < 2000 or not ai_stamp_p.exists():
         vc = Image.new("RGB", (W, H), (15, 23, 42))
         dr = ImageDraw.Draw(vc, "RGBA")
         dr.rectangle((0, 0, W, 12), fill=(220, 38, 38, 255))
@@ -620,16 +800,17 @@ def render_collection_gallery(
 
     # 4. Complete Engineering & Packing Spec Sheet
     sp_out = ASSETS_PRINTS / f"{collection_sku}-specs.webp"
-    if not sp_out.exists() or sp_out.stat().st_size < 2000:
+    if force_regen or not sp_out.exists() or sp_out.stat().st_size < 2000 or not ai_stamp_p.exists():
         sc = Image.new("RGB", (W, H), (244, 247, 251))
         dr = ImageDraw.Draw(sc, "RGBA")
         dr.rectangle((0, 0, W, 92), fill=(15, 23, 42, 255))
         dr.text((44, 20), f"KIT SPECIFICATIONS & QUALITY STANDARDS  ·  {collection_sku}", font=local_ai_studio.load_font(15, bold=True, mono=True), fill=(96, 165, 250, 255))
         dr.text((44, 44), title[:58], font=local_ai_studio.load_font(25, bold=True), fill=(248, 250, 252, 255))
         tot_g = sum(float(products_by_sku.get(s, {}).get("slice_metrics", {}).get("filament_grams") or 0) for s in valid_skus)
+        mat_label = {"white_pla": "Architectural Snow-White PLA", "black_pla": "Architectural Matte Black PLA", "pa612_cf": "Carbon-Fiber Nylon PA 612 CF"}.get(mkey, filament)
         cards = [
             ("TOTAL ITEMS", f"{len(child_skus)} Precision Pieces / Files"),
-            ("FORMAT / MATERIAL", "Watertight .STL + Sliced .3MF Pack" if is_digital else f"Architectural Matte Black PLA ({tot_g:.0f}g Combined)"),
+            ("FORMAT / MATERIAL", "Watertight .STL + Sliced .3MF Pack" if is_digital else f"{mat_label} ({tot_g:.0f}g Combined)"),
             ("CHECKOUT & PAYMENTS", "Stripe 1-Click · Apple Pay · Klarna · Afterpay · Affirm · Cash App · Cards"),
             ("FULFILLMENT", "Instant 24/7 Stripe Email Delivery" if is_digital else "Free Standard US Shipping + Optional $9.95 2-3 Day Rush Priority"),
             ("WARRANTY & BRAND", "ForgeLayer Studio · Man Of Tech LLC (Los Angeles, CA) · 30-Day Guarantee"),
@@ -646,7 +827,7 @@ def render_collection_gallery(
     # 5..N Dedicated per-piece high-res studio tiles scoped ONLY to this collection filename
     for idx, csku in enumerate(valid_skus[:6], start=1):
         out_piece = ASSETS_PRINTS / f"{collection_sku}-piece-{idx}.webp"
-        if not out_piece.exists() or out_piece.stat().st_size < 2000:
+        if force_regen or not out_piece.exists() or out_piece.stat().st_size < 2000 or not ai_stamp_p.exists():
             src_piece = ASSETS_PRINTS / f"{csku}.webp"
             if src_piece.exists():
                 with Image.open(src_piece) as sim:
@@ -761,14 +942,42 @@ def render_priority_rush_gallery() -> list[str]:
 
 def build_all_print_galleries(products: list[dict[str, Any]]) -> dict[str, list[str]]:
     local_ai_studio.ensure_ai_scenes([{"id": f"print-{p['sku'].lower()}", **p} for p in products])
+    local_ai_studio.ensure_material_studio_plates()
     workers = min(4, max(2, (os.cpu_count() or 4) // 2))
     galleries: dict[str, list[str]] = {}
+    hero_ai_jobs: list[dict[str, Any]] = []
+    can_mp = os.path.isfile(_sys.argv[0]) and workers > 1
     try:
+        if not can_mp:
+            raise BrokenProcessPool("stdin or single-worker")
         with ProcessPoolExecutor(max_workers=workers) as ex:
-            for sku, g in ex.map(_render_single_sku_worker, products, chunksize=8):
+            for sku, g, job in ex.map(_render_single_sku_worker, products, chunksize=8):
                 galleries[sku] = g
+                if job is not None:
+                    hero_ai_jobs.append(job)
     except BrokenProcessPool:
         for prod in products:
-            sku, g = _render_single_sku_worker(prod)
+            sku, g, job = _render_single_sku_worker(prod)
             galleries[sku] = g
+            if job is not None:
+                hero_ai_jobs.append(job)
+
+    if hero_ai_jobs:
+        local_ai_studio.enhance_print_renders_batch(hero_ai_jobs)
+        for jb in hero_ai_jobs:
+            sku = jb["sku"]
+            expected = ASSETS_PRINTS / f"{sku}.webp"
+            if expected.exists():
+                galleries[sku] = [
+                    p.relative_to(ROOT).as_posix()
+                    for p in (
+                        expected,
+                        ASSETS_PRINTS / f"{sku}-lifestyle.webp",
+                        ASSETS_PRINTS / f"{sku}-measurements.webp",
+                        ASSETS_PRINTS / f"{sku}-features.webp",
+                        ASSETS_PRINTS / f"{sku}-promo.webp",
+                        ASSETS_PRINTS / f"{sku}-spec.webp",
+                    )
+                    if p.exists()
+                ]
     return galleries

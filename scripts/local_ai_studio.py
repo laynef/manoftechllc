@@ -380,6 +380,205 @@ def composite_grounded(
     return out.convert("RGB"), (px, py, px + nw, py + nh)
 
 
+MATERIAL_STUDIO_PLATES: dict[str, dict] = {
+    "white_pla": {
+        "bg_prompts": [
+            "high angle studio overhead view of empty warm sunlit Scandinavian oak wooden desk surface filling entire frame, clean wood grain, soft natural light, no objects, no text",
+            "high angle studio macro view of empty warm walnut architectural workbench surface filling entire frame, soft diffused studio light, minimal clean wood, no objects, no text",
+        ],
+        "i2i_prompt": "studio macro product photograph of matte ceramic snow-white PLA 3D printed part resting firmly on warm wooden tabletop, soft realistic contact shadow, smooth polymer edge sheen, commercial e-commerce photo, no text",
+    },
+    "black_pla": {
+        "bg_prompts": [
+            "high angle studio overhead view of empty smooth seamless warm light gray matte photographic studio backdrop surface filling entire frame, soft even diffused studio lighting, zero grain, no sand, no ripples, no objects, no text",
+            "high angle studio macro view of empty clean smooth matte warm stone architectural plinth tabletop filling entire frame, bright softbox lighting, uniform smooth finish, no sand, no waves, no objects, no text",
+        ],
+        "i2i_prompt": "studio macro product photograph of deep satin jet-black PLA 3D printed part resting firmly on smooth clean bright architectural studio tabletop, crisp edge highlight, realistic soft contact shadow, commercial e-commerce photo, no text",
+    },
+    "pa612_cf": {
+        "bg_prompts": [
+            "full frame flat macro overhead view of empty uniform dark brushed titanium steel metal plate surface, soft cool radial overhead studio light, completely empty flat metal surface, no tools, no pen, no ruler, no corner, no text",
+            "full frame flat macro photograph of empty dark charcoal brushed stainless steel plate texture, uniform soft cool gray studio lighting, completely empty flat metal surface, no border, no corner, no tool, no pen, no text",
+        ],
+        "i2i_prompt": "studio macro product photograph of matte charcoal carbon-fiber nylon PA612-CF composite 3D printed engineering hardware resting on dark brushed metal CNC workbench, visible fine carbon fiber matte surface grain, subtle cobalt rim light, realistic shadow, no text",
+    },
+}
+
+
+def ensure_material_studio_plates(*, force: bool = False) -> dict[str, list[Path]]:
+    """Ensure local sd-turbo studio tabletop plates exist for White PLA, Black PLA, and Black PA 612 CF."""
+    ASSETS_AI_CACHE.mkdir(parents=True, exist_ok=True)
+    out_map: dict[str, list[Path]] = {}
+    todo: list[tuple[str, int, Path, str, int]] = []
+    for mkey, cfg in MATERIAL_STUDIO_PLATES.items():
+        paths: list[Path] = []
+        for idx, bp in enumerate(cfg["bg_prompts"]):
+            p = ASSETS_AI_CACHE / f"studio_plate_{mkey}_{idx}.webp"
+            paths.append(p)
+            if force or not p.exists() or p.stat().st_size < 2000:
+                todo.append((mkey, idx, p, bp, deterministic_seed(f"plate-{mkey}-{idx}")))
+        out_map[mkey] = paths
+
+    if not todo:
+        return out_map
+
+    import torch  # noqa: PLC0415
+    from diffusers import AutoPipelineForText2Image  # noqa: PLC0415
+
+    device = "mps" if torch.backends.mps.is_available() else "cpu"
+    dtype = torch.bfloat16 if device == "mps" else torch.float32
+    print(f"Generating {len(todo)} local sd-turbo material studio tabletop plates on {device}...", flush=True)
+    pipe = AutoPipelineForText2Image.from_pretrained(
+        "stabilityai/sd-turbo",
+        dtype=dtype,
+        variant="fp16" if dtype == torch.bfloat16 else None,
+        use_safetensors=True,
+        local_files_only=True,
+    ).to(device)
+    pipe.set_progress_bar_config(disable=True)
+
+    for mkey, idx, p, bp, seed in todo:
+        gen = torch.Generator(device=device).manual_seed(seed)
+        im = pipe(prompt=bp, num_inference_steps=3, guidance_scale=0.0, width=576, height=432, generator=gen).images[0]
+        if device == "mps":
+            torch.mps.synchronize()
+        atomic_save_webp(im, p, quality=90, method=4)
+
+    del pipe
+    gc.collect()
+    if device == "mps":
+        torch.mps.empty_cache()
+    return out_map
+
+
+def enhance_print_renders_batch(
+    jobs: list[dict],
+    *,
+    batch_size: int = 4,
+    strength: float = 0.35,
+    steps: int = 3,
+) -> int:
+    """Run local Apple Silicon MPS batched sd-turbo img2img across rendered STL studio composites.
+
+    Each job dict expects:
+      input_path: Path (576x432 composited RGB PNG/WebP without UI text)
+      out_webp: Path (final 1200x900 WebP target)
+      prompt: str
+      seed: int
+      badge_sku: str (optional corner pill stamped AFTER AI inference)
+      badge_bg: tuple[int, int, int, int] (optional)
+      badge_fg: tuple[int, int, int, int] (optional)
+      mirror_png: Path | None (optional 760x570 PNG synced into 3d_print_shop previews)
+    """
+    if not jobs:
+        return 0
+
+    import torch  # noqa: PLC0415
+    from PIL import ImageEnhance  # noqa: PLC0415
+    from diffusers import AutoPipelineForImage2Image  # noqa: PLC0415
+
+    device = "mps" if torch.backends.mps.is_available() else "cpu"
+    dtype = torch.bfloat16 if device == "mps" else torch.float32
+    print(f"Running local sd-turbo img2img enhancement for {len(jobs)} renders on {device} (batch={batch_size})...", flush=True)
+
+    pipe = AutoPipelineForImage2Image.from_pretrained(
+        "stabilityai/sd-turbo",
+        dtype=dtype,
+        variant="fp16" if dtype == torch.bfloat16 else None,
+        use_safetensors=True,
+        local_files_only=True,
+    ).to(device)
+    pipe.set_progress_bar_config(disable=True)
+
+    from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
+
+    completed = 0
+    t0 = time.time()
+    badge_font = load_font(15, bold=True, mono=True)
+
+    def _save_job_outputs(jb: dict, gen_im: Image.Image) -> None:
+        hi = ImageEnhance.Sharpness(gen_im.resize((1200, 900), Image.Resampling.LANCZOS)).enhance(1.12)
+        badge = jb.get("badge_sku")
+        if badge:
+            dr = ImageDraw.Draw(hi, "RGBA")
+            bbg = jb.get("badge_bg", (15, 23, 42, 224))
+            bfg = jb.get("badge_fg", (248, 250, 252, 255))
+            pill_text(dr, (26, 26), badge, badge_font, bbg, bfg, pad_x=14, pad_y=8, radius=10)
+        atomic_save_webp(hi, jb["out_webp"], quality=87, method=1)
+
+        mp: Path | None = jb.get("mirror_png")
+        if mp is not None:
+            mp.parent.mkdir(parents=True, exist_ok=True)
+            tmp_png = mp.with_name(f".{mp.stem}.{os.getpid()}.tmp.png")
+            try:
+                hi.resize((760, 570), Image.Resampling.LANCZOS).save(tmp_png, "PNG", compress_level=2)
+                os.replace(tmp_png, mp)
+            except Exception:
+                tmp_png.unlink(missing_ok=True)
+                raise
+
+        sp_ok: Path | None = jb.get("stamp_path")
+        if sp_ok is not None:
+            sp_ok.parent.mkdir(parents=True, exist_ok=True)
+            sp_ok.write_text("v2", encoding="utf-8")
+
+        in_tmp: Path | None = jb.get("input_path")
+        if in_tmp is not None and jb.get("cleanup_input", True):
+            try:
+                in_tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+    pending_futs = []
+    with ThreadPoolExecutor(max_workers=4) as save_pool:
+        for start in range(0, len(jobs), batch_size):
+            chunk = jobs[start : start + batch_size]
+            in_imgs: list[Image.Image] = []
+            prompts: list[str] = []
+            gens: list[torch.Generator] = []
+            for jb in chunk:
+                with Image.open(jb["input_path"]) as raw_im:
+                    in_imgs.append(raw_im.convert("RGB").resize((576, 432), Image.Resampling.LANCZOS))
+                prompts.append(jb["prompt"])
+                gens.append(torch.Generator(device=device).manual_seed(int(jb["seed"])))
+
+            out_imgs = pipe(
+                prompt=prompts,
+                image=in_imgs,
+                strength=strength,
+                num_inference_steps=steps,
+                guidance_scale=0.0,
+                generator=gens,
+            ).images
+            if device == "mps":
+                torch.mps.synchronize()
+
+            for jb, gen_im in zip(chunk, out_imgs):
+                pending_futs.append(save_pool.submit(_save_job_outputs, jb, gen_im))
+                completed += 1
+
+            # Bound queued in-memory PIL images while letting disk writes overlap GPU work
+            while len(pending_futs) >= 24:
+                pending_futs.pop(0).result()
+
+            if completed % 48 == 0 and device == "mps":
+                torch.mps.empty_cache()
+            if completed % (batch_size * 4) == 0 or completed == len(jobs):
+                elapsed = max(time.time() - t0, 0.1)
+                rate = completed / elapsed
+                eta_m = (len(jobs) - completed) / max(rate, 0.05) / 60.0
+                print(f"  [local-ai-i2i {completed}/{len(jobs)}] {chunk[-1]['out_webp'].name} ({rate:.2f} img/s, ETA ~{eta_m:.1f}m)", flush=True)
+
+        for fut in pending_futs:
+            fut.result()
+
+    del pipe
+    gc.collect()
+    if device == "mps":
+        torch.mps.empty_cache()
+    return completed
+
+
 def render_book_3d_scene(
     item: dict,
     cover_img: Image.Image,

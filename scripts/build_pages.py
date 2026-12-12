@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG_PATH = ROOT / "data" / "catalog.json"
 DOMAIN = "https://manoftechllc.com"
-ASSET_VERSION = "20261209"
+ASSET_VERSION = "20261211b"
 GA_MEASUREMENT_ID = "G-W7C7J6R4MB"
 
 DEFAULT_OG_IMAGE = f"{DOMAIN}/assets/studio/social_promo_card.jpg"
@@ -423,11 +423,19 @@ def build_home(catalog: dict) -> str:
 
       <div id="gift-filter-bar" class="gift-chips" role="group" aria-label="Holiday gift collections">
         <button type="button" class="gift-chip" data-gift="all" aria-pressed="true">All Items</button>
-        <button type="button" class="gift-chip" data-gift="bundle" aria-pressed="false">Gift Bundles (<span id="bundle-chip-count">{counts.get('bundles', 14)}</span> Sets · Up to 20% Off)</button>
-        <button type="button" class="gift-chip" data-gift="stripe-instant" aria-pressed="false">1-Click Stripe Checkout (<span id="stripe-chip-count">{counts.get('stripe', 224)}</span> Links)</button>
+        <button type="button" class="gift-chip" data-gift="bundle" aria-pressed="false">Gift Bundles (<span id="bundle-chip-count">{counts.get('bundles', 63)}</span> Sets · Up to 28% Off)</button>
+        <button type="button" class="gift-chip" data-gift="stripe-instant" aria-pressed="false">1-Click Stripe Checkout (<span id="stripe-chip-count">{counts.get('stripe', 1092)}</span> Links)</button>
         <button type="button" class="gift-chip" data-gift="under-20" aria-pressed="false">Under $20 Stocking Stuffers</button>
         <button type="button" class="gift-chip" data-gift="holiday-gift" aria-pressed="false">Christmas &amp; Gift Picks</button>
         <button type="button" class="gift-chip" data-gift="instant-digital" aria-pressed="false">Instant Digital Delivery</button>
+      </div>
+
+      <div id="material-filter-bar" class="mat-chips" role="group" aria-label="3D Print Material and Color Options">
+        <span class="card-markets-label">3D Print Finish:</span>
+        <button type="button" class="mat-chip" data-material="all" aria-pressed="true">All 3 Finishes (White PLA First)</button>
+        <button type="button" class="mat-chip" data-material="white_pla" aria-pressed="false"><span class="swatch-dot swatch-white_pla" aria-hidden="true"></span>White PLA (Loaded Now)</button>
+        <button type="button" class="mat-chip" data-material="black_pla" aria-pressed="false"><span class="swatch-dot swatch-black_pla" aria-hidden="true"></span>Black PLA</button>
+        <button type="button" class="mat-chip" data-material="pa612_cf" aria-pressed="false"><span class="swatch-dot swatch-pa612_cf" aria-hidden="true"></span>Black PA 612 CF</button>
       </div>
 
       <search>

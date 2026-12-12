@@ -423,12 +423,13 @@ def _build_product_detail_html(
           <p>{html.escape(desc)}</p>
 
           {"".join([
-              '<div class="variant-pills" style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-block:0.75rem 0.25rem;" aria-label="Material Options">'
+              '<div class="variant-pills" aria-label="Material & Finish Options">'
               + "".join(
-                  f'<a class="btn {"btn-primary" if v["id"] == pid else "btn-secondary"}" '
+                  f'<a class="btn {"btn-primary" if v["id"] == pid else "btn-secondary"} variant-pill variant-{html.escape(str(v.get("filamentKey") or "black_pla"), quote=True)}" '
                   f'href="../../p/{html.escape(v["id"], quote=True)}/">'
-                  f'{html.escape(str(v.get("filament") or v.get("sku") or ""))} · ${float(v.get("priceUsd") or 0):.2f}'
-                  f'{" (Active Now)" if v.get("filamentKey") == "white_pla" else ""}'
+                  f'<span class="swatch-dot swatch-{html.escape(str(v.get("filamentKey") or "black_pla"), quote=True)}" aria-hidden="true"></span>'
+                  f'<span>{html.escape(str(v.get("filament") or v.get("sku") or "").replace(" (Bundle Set)", ""))} · ${float(v.get("priceUsd") or 0):.2f}'
+                  f'{" (Loaded Now)" if v.get("filamentKey") == "white_pla" else ""}</span>'
                   f'</a>'
                   for v in (family_variants or [])
               )
@@ -599,7 +600,7 @@ def generate_all_routes(catalog: dict, page_shell: Callable[..., str]) -> None:
     variants_by_family: dict[str, list[dict]] = {}
     for p_it in catalog.get("prints", []):
         fam = str(p_it.get("designFamily") or "").strip()
-        if fam and not p_it.get("isBundle") and not p_it.get("isDigital"):
+        if fam and not p_it.get("isDigital"):
             variants_by_family.setdefault(fam, []).append(p_it)
     for fam_list in variants_by_family.values():
         fam_list.sort(key=lambda x: mat_order.get(str(x.get("filamentKey") or ""), 9))
