@@ -3,9 +3,9 @@
 > Official global storefront operated by Layne Faler (DBA Man Of Tech LLC, Local Keep AI, ForgeLayer Studio, A Follower of Christ), based in Los Angeles, California.
 
 ## Catalog Overview
-- Total verified products: 1337
+- Total verified products: 1340
 - Software, AI & IDE Plugins: 28
-- Books, Bibles, Music Albums & Visual Libraries: 217
+- Books, Bibles, Music Albums & Visual Libraries: 220
 - ForgeLayer Studio 3D Printed Hardware & STL Vaults: 1092 (63 bundles)
 - Seasonal Promotion: Code `XMAS20` (20% off) + Free Standard US Shipping on orders $35+; year-round 15% off with `SAVE15` / `NEWYEAR15`.
 
