@@ -280,18 +280,20 @@ def enhance_software_gallery(item: dict, existing: list[str]) -> list[str]:
 
     # Determine source screen for realistic Studio Monitor Desk Mockup
     screen_im: Image.Image | None = None
+    screen_mtime = SCRIPT_MTIME
     for rel_s in out:
         fp = ROOT / rel_s
         if fp.exists():
             try:
                 screen_im = Image.open(fp).convert("RGB")
+                screen_mtime = max(SCRIPT_MTIME, fp.stat().st_mtime)
                 break
             except Exception:
                 continue
 
     if screen_im is not None:
         life_p = ASSETS_SOFTWARE / f"{pid}-lifestyle.webp"
-        if not life_p.exists() or life_p.stat().st_size < 2500 or SCRIPT_MTIME > life_p.stat().st_mtime:
+        if not life_p.exists() or life_p.stat().st_size < 2500 or screen_mtime > life_p.stat().st_mtime:
             res = local_ai_studio.render_software_device_scene(item, screen_im, life_p)
             if res and res not in out:
                 out.insert(1 if len(out) >= 1 else 0, res)
