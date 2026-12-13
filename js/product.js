@@ -231,5 +231,64 @@ export function initProductPage(productId, rootPrefix = "../../") {
     updateLocalizedView(stateLocale);
     trackViewItem(itemData);
   }
+
+  const CART_STORAGE_KEY = "mot_cart_v1";
+  const readCart = () => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(CART_STORAGE_KEY) || "{}");
+      return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+    } catch {
+      return {};
+    }
+  };
+  const writeCart = (cart) => {
+    try {
+      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
+    } catch { /* ignore */ }
+  };
+  const syncPdpCartCount = () => {
+    const countEl = document.getElementById("pdp-cart-count");
+    if (!countEl) return;
+    const total = Object.values(readCart()).reduce((a, b) => a + (Math.max(0, Math.floor(Number(b) || 0))), 0);
+    countEl.textContent = String(total);
+  };
+  syncPdpCartCount();
+  window.addEventListener("storage", (e) => {
+    if (e.key === CART_STORAGE_KEY) syncPdpCartCount();
+  });
+
+  const pdpCartBtn = document.getElementById("pdp-add-cart-btn");
+  if (pdpCartBtn) {
+    let resetTimer = null;
+    pdpCartBtn.addEventListener("click", () => {
+      const sku = pdpCartBtn.getAttribute("data-sku") || itemData?.sku;
+      if (!sku) return;
+      const cart = readCart();
+      cart[sku] = (Math.floor(Number(cart[sku]) || 0)) + 1;
+      writeCart(cart);
+      const total = Object.values(cart).reduce((a, b) => a + (Math.max(0, Math.floor(Number(b) || 0))), 0);
+      pdpCartBtn.textContent = `Added! (${total} in Cart)`;
+      trackEvent("add_to_cart", {
+        currency: "USD",
+        value: Number(itemData?.priceUsd || 0),
+        items: [{
+          item_id: sku,
+          item_name: itemData?.title || pdpCartBtn.getAttribute("data-product-title") || sku,
+          item_category: itemData?.category || "3D Printed Hardware",
+          price: Number(itemData?.priceUsd || 0),
+          quantity: 1,
+        }],
+      });
+      window.clearTimeout(resetTimer);
+      resetTimer = window.setTimeout(() => {
+        pdpCartBtn.replaceChildren(
+          document.createTextNode("Add to Order Cart ("),
+          Object.assign(document.createElement("span"), { id: "pdp-cart-count", textContent: String(total) }),
+          document.createTextNode(")"),
+        );
+      }, 1800);
+    });
+  }
+
   initGlobalLinkTracking(() => itemData);
 }

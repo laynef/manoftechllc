@@ -29,6 +29,7 @@ WD_OUTPUT = PIPELINE_DIR / "wide_digital" / "output"
 PAYHIP_LIVE_LEDGER = WD_OUTPUT / "payhip_live_ledger.json"
 PAYHIP_PUBLISHED_LEDGER = WD_OUTPUT / "payhip_published_ledger.json"
 D2D_PUBLISHED_LEDGER = WD_OUTPUT / "d2d_published_ledger.json"
+B2R_LIVE_STORES = WD_OUTPUT / "b2r_live_stores.json"
 GUMROAD_LIVE_LEDGER = WD_OUTPUT / "gumroad_live_ledger.json"
 DIRECT_PACKETS_JSON = WD_OUTPUT / "direct_storefront_packets.json"
 PRIORITY_RUSH_STRIPE_URL = "https://buy.stripe.com/4gM5kC9yx4RB6U60Ho9k41y"
@@ -64,10 +65,176 @@ STUDIO_DIR = (
 )
 
 
+_PSALTER_LANG_SPECS: dict[str, tuple[str, str]] = {
+    "afr": ("af", "Afrikaans"),
+    "aka": ("ak", "Akan (Asante Twi)"),
+    "amh": ("am", "Amharic"),
+    "apc": ("apc", "Arabic (Levantine)"),
+    "arb": ("ar", "Arabic"),
+    "ary": ("ary", "Arabic (Moroccan)"),
+    "arz": ("arz", "Arabic (Egyptian)"),
+    "asm": ("as", "Assamese"),
+    "azj": ("az", "Azerbaijani"),
+    "bam": ("bm", "Bambara"),
+    "ben": ("bn", "Bengali"),
+    "bho": ("bho", "Bhojpuri"),
+    "bod": ("bo", "Tibetan"),
+    "bul": ("bg", "Bulgarian"),
+    "cat": ("ca", "Catalan"),
+    "ceb": ("ceb", "Cebuano"),
+    "ces": ("cs", "Czech"),
+    "chr": ("chr", "Cherokee"),
+    "ckb": ("ckb", "Central Kurdish"),
+    "cmn-Hans": ("zh-Hans", "Chinese (Simplified)"),
+    "cmn-Hant": ("zh-Hant", "Chinese (Traditional)"),
+    "cym": ("cy", "Welsh"),
+    "dan": ("da", "Danish"),
+    "de-DE": ("de", "German"),
+    "ell": ("el", "Greek"),
+    "en-AU-PEV": ("en-AU", "English (Australia PEV)"),
+    "en-GB": ("en-GB", "English (UK)"),
+    "en-US": ("en", "English (US)"),
+    "es-419": ("es", "Spanish (Latin America)"),
+    "es-ES": ("es", "Spanish (Spain)"),
+    "eus": ("eu", "Basque"),
+    "fin": ("fi", "Finnish"),
+    "fr-FR": ("fr", "French"),
+    "gle": ("ga", "Irish"),
+    "grn": ("gn", "Guarani"),
+    "guj": ("gu", "Gujarati"),
+    "hat": ("ht", "Haitian Creole"),
+    "hau": ("ha", "Hausa"),
+    "haw": ("haw", "Hawaiian"),
+    "heb": ("he", "Hebrew"),
+    "hil": ("hil", "Hiligaynon"),
+    "hin": ("hi", "Hindi"),
+    "hrv": ("hr", "Croatian"),
+    "hun": ("hu", "Hungarian"),
+    "hye": ("hy", "Armenian"),
+    "ibo": ("ig", "Igbo"),
+    "ilo": ("ilo", "Iloko"),
+    "ind": ("id", "Indonesian"),
+    "ita": ("it", "Italian"),
+    "jav": ("jv", "Javanese"),
+    "jpn": ("ja", "Japanese"),
+    "kan": ("kn", "Kannada"),
+    "kat": ("ka", "Georgian"),
+    "kaz": ("kk", "Kazakh"),
+    "khk": ("mn", "Mongolian"),
+    "khm": ("km", "Khmer"),
+    "kik": ("ki", "Kikuyu"),
+    "kin": ("rw", "Kinyarwanda"),
+    "kor": ("ko", "Korean"),
+    "lao": ("lo", "Lao"),
+    "lin": ("ln", "Lingala"),
+    "lit": ("lt", "Lithuanian"),
+    "lug": ("lg", "Ganda"),
+    "mad": ("mad", "Madurese"),
+    "mai": ("mai", "Maithili"),
+    "mal": ("ml", "Malayalam"),
+    "mar": ("mr", "Marathi"),
+    "mlg": ("mg", "Malagasy"),
+    "mri": ("mi", "Māori"),
+    "msa": ("ms", "Malay"),
+    "mya": ("my", "Burmese"),
+    "nan": ("nan", "Min Nan Chinese"),
+    "nep": ("ne", "Nepali"),
+    "nld": ("nl", "Dutch"),
+    "nob": ("nb", "Norwegian Bokmål"),
+    "nya": ("ny", "Chichewa"),
+    "ori": ("or", "Odia"),
+    "orm": ("om", "Oromo"),
+    "pan": ("pa", "Punjabi"),
+    "pcm": ("pcm", "Nigerian Pidgin"),
+    "pes": ("fa", "Persian"),
+    "pol": ("pl", "Polish"),
+    "pt-BR": ("pt-BR", "Portuguese (Brazil)"),
+    "pt-PT": ("pt-PT", "Portuguese (Portugal)"),
+    "pus": ("ps", "Pashto"),
+    "qub": ("qu", "Quechua"),
+    "ron": ("ro", "Romanian"),
+    "run": ("rn", "Rundi"),
+    "rus": ("ru", "Russian"),
+    "sat": ("sat", "Santali"),
+    "sin": ("si", "Sinhala"),
+    "slk": ("sk", "Slovak"),
+    "sna": ("sn", "Shona"),
+    "snd": ("sd", "Sindhi"),
+    "som": ("so", "Somali"),
+    "sqi": ("sq", "Albanian"),
+    "srp": ("sr", "Serbian"),
+    "sun": ("su", "Sundanese"),
+    "swe": ("sv", "Swedish"),
+    "swh": ("sw", "Swahili"),
+    "tam": ("ta", "Tamil"),
+    "tel": ("te", "Telugu"),
+    "tgk": ("tg", "Tajik"),
+    "tgl": ("tl", "Tagalog"),
+    "tha": ("th", "Thai"),
+    "tir": ("ti", "Tigrinya"),
+    "tpi": ("tpi", "Tok Pisin"),
+    "tur": ("tr", "Turkish"),
+    "uig": ("ug", "Uyghur"),
+    "ukr": ("uk", "Ukrainian"),
+    "urd": ("ur", "Urdu"),
+    "uzn": ("uz", "Uzbek"),
+    "vie": ("vi", "Vietnamese"),
+    "wol": ("wo", "Wolof"),
+    "wuu": ("wuu", "Wu Chinese"),
+    "xho": ("xh", "Xhosa"),
+    "yor": ("yo", "Yoruba"),
+    "yue": ("yue", "Cantonese"),
+    "zgh": ("zgh", "Standard Moroccan Tamazight"),
+    "zul": ("zu", "Zulu"),
+}
+_PSALTER_SPECS_LOW = {k.casefold(): (k, v[0], v[1]) for k, v in _PSALTER_LANG_SPECS.items()}
+
+
+def _resolve_direct_release_lang(key: str, title: str, explicit: str = "") -> tuple[str, str]:
+    """Resolve (BCP-47 code, display label) for ledger/Psalter/multi-language editions."""
+    combined_key = f"{key} {explicit}".casefold()
+    if "34_languages" in combined_key or "34-language" in combined_key or "34 language" in combined_key:
+        return "multi", "34-Language Multilingual"
+    for tok in re.findall(r"([a-z]{2,3}(?:-[A-Za-z0-9]{2,4})*)", key):
+        hit = _PSALTER_SPECS_LOW.get(tok.casefold())
+        if hit and f"_{hit[0].casefold()}" in f"_{key.casefold()}":
+            return hit[1], hit[2]
+    m = re.search(r"\s+[—-]\s+([^()]+?)\s*(?:\(|$)", title)
+    if m:
+        phrase = m.group(1).strip()
+        plow = phrase.casefold()
+        for _, (bcp, lbl) in _PSALTER_LANG_SPECS.items():
+            if lbl.casefold() == plow or lbl.casefold().replace(" (", " / ").rstrip(")") == plow:
+                return bcp, lbl
+        if "akan" in plow or "asante twi" in plow or "twi" in plow:
+            return "ak", "Akan (Asante Twi)"
+        if "arabic" in plow:
+            return "ar", "Arabic"
+        if "spanish" in plow or "español" in plow:
+            return "es", "Spanish (Latin America)"
+        if "american english" in plow or "english" in plow:
+            return "en", "English (US)"
+    if "akan" in title.casefold() or "asante twi" in title.casefold():
+        return "ak", "Akan (Asante Twi)"
+    if "afrikaans" in title.casefold():
+        return "af", "Afrikaans"
+    if "arabic" in title.casefold():
+        return "ar", "Arabic"
+    if "spanish" in title.casefold() or "español" in title.casefold():
+        return "es", "Spanish (Latin America)"
+    return normalize_lang_code(key or explicit, title), (explicit or "English (US)")
+
+
 def normalize_lang_code(raw: str, title: str = "") -> str:
     low = f"{raw} {title}".casefold()
     if "34-language" in low or "34 language" in low or "multilingual" in low:
         return "multi"
+    for tok in re.findall(r"_([a-z]{2,3}(?:-[A-Za-z0-9]{2,4})*)(?=_|$|\b)", raw):
+        hit = _PSALTER_SPECS_LOW.get(tok.casefold())
+        if hit:
+            return hit[1]
+    if "_aka" in low or "akan" in low or "asante twi" in low:
+        return "ak"
     if "_pol" in low or "polish" in low or "polski" in low or "gdańska" in low:
         return "pl"
     if "_ces" in low or "czech" in low or "česk" in low or "kralická" in low or "nový zákon" in low:
@@ -149,6 +316,8 @@ def normalize_lang_code(raw: str, title: str = "") -> str:
 
 
 _LANG_LABELS_BY_SUFFIX = {
+    **{f"_{k}": v[1] for k, v in _PSALTER_LANG_SPECS.items()},
+    **{f"_{k.lower()}": v[1] for k, v in _PSALTER_LANG_SPECS.items()},
     "_en-US": "English (US)",
     "_en-BSB": "English (BSB)",
     "_en-ASV": "English (ASV)",
@@ -160,44 +329,16 @@ _LANG_LABELS_BY_SUFFIX = {
     "_pt-PT": "Portuguese (Portugal)",
     "_fr-FR": "French",
     "_de-DE": "German",
+    "_it-it": "Italian",
     "_it-IT": "Italian",
-    "_tgl": "Tagalog",
-    "_swh": "Swahili",
-    "_arb": "Arabic",
-    "_afr": "Afrikaans",
-    "_jpn": "Japanese",
-    "_hin": "Hindi",
-    "_nld": "Dutch",
-    "_swe": "Swedish",
-    "_pol": "Polish",
-    "_ces": "Czech",
-    "_kor": "Korean",
-    "_rus": "Russian",
-    "_ben": "Bengali",
-    "_tam": "Tamil",
-    "_tha": "Thai",
-    "_urd": "Urdu",
-    "_vie": "Vietnamese",
-    "_ibo": "Igbo",
     "_cmn-hant": "Chinese (Traditional)",
     "_cmn-Hant": "Chinese (Traditional)",
     "_cmn-hans": "Chinese (Simplified)",
     "_cmn-Hans": "Chinese (Simplified)",
-    "_en-us": "English (US)",
-    "_en-bsb": "English (BSB)",
-    "_en-asv": "English (ASV)",
-    "_en-gb": "English (UK)",
-    "_en-web": "English (WEB)",
-    "_pt-br": "Portuguese (Brazil)",
-    "_pt-pt": "Portuguese (Portugal)",
-    "_fr-fr": "French",
-    "_de-de": "German",
-    "_it-it": "Italian",
-    "_es-es": "Spanish (Spain)",
-    "_es-419": "Spanish (Latin America)",
 }
 
 _LANG_CODE_DEFAULT_LABEL = {
+    **{v[0]: v[1] for v in _PSALTER_LANG_SPECS.values()},
     "multi": "Multilingual",
     "en": "English (US)",
     "en-GB": "English (UK)",
@@ -211,6 +352,7 @@ _LANG_CODE_DEFAULT_LABEL = {
     "sw": "Swahili",
     "ar": "Arabic",
     "af": "Afrikaans",
+    "ak": "Akan (Asante Twi)",
     "ja": "Japanese",
     "hi": "Hindi",
     "nl": "Dutch",
@@ -455,16 +597,7 @@ def build_books_catalog() -> list[dict]:
             title = str(rec.get("title") or pkt.get("title") or bundle_key).strip()
             price_val = rec.get("price_usd", pkt.get("price_usd", 0.0))
             price = float(price_val) if str(price_val).strip() else 0.0
-            if "_arb_" in bundle_key or "Arabic" in title:
-                lang_raw = "Arabic"
-            elif "_afr_" in bundle_key or "Afrikaans" in title:
-                lang_raw = "Afrikaans"
-            elif "_es-419_" in bundle_key or "SPANISH" in bundle_key or "Español" in title:
-                lang_raw = "Spanish (Latin America)"
-            elif "34_LANGUAGES" in bundle_key:
-                lang_raw = "34-Language Multilingual"
-            else:
-                lang_raw = "English (US)"
+            lang_code, lang_raw = _resolve_direct_release_lang(bundle_key, title)
 
             pitch = str(pkt.get("pitch") or "").strip()
             is_music = "MUSIC_" in bundle_key
@@ -481,7 +614,7 @@ def build_books_catalog() -> list[dict]:
                     "platform": "Payhip",
                     "title": title,
                     "category": classify_book_category(title),
-                    "language": normalize_lang_code(lang_raw, title),
+                    "language": lang_code,
                     "languageLabel": lang_raw,
                     "priceUsd": price,
                     "format": fmt,
@@ -490,8 +623,12 @@ def build_books_catalog() -> list[dict]:
                     "status": "live",
                     "regions": "global",
                 }
-            elif pitch and len(pitch) > len(by_url[url].get("description", "")):
-                by_url[url]["description"] = pitch
+            else:
+                if by_url[url].get("language") in ("", "en") and lang_code != "en":
+                    by_url[url]["language"] = lang_code
+                    by_url[url]["languageLabel"] = lang_raw
+                if pitch and len(pitch) > len(by_url[url].get("description", "")):
+                    by_url[url]["description"] = pitch
 
     # Merge published_active single-book/album releases from payhip_published_ledger.json
     if PAYHIP_PUBLISHED_LEDGER.exists():
@@ -637,12 +774,7 @@ def build_books_catalog() -> list[dict]:
                 gprice = float(raw_price) if raw_price else 0.0
             except ValueError:
                 gprice = 0.0
-            if "Arabic" in gtitle:
-                glang_raw = "Arabic"
-            elif "Spanish" in gtitle or "Español" in gtitle:
-                glang_raw = "Spanish (Latin America)"
-            else:
-                glang_raw = "English (US)"
+            glang_code, glang_raw = _resolve_direct_release_lang("", gtitle)
             is_audio = "MP3 Album" in gtitle or "Psalter" in gtitle or "Psalms" in gtitle or "Hymns" in gtitle
             gfmt = (
                 "High-Resolution Audio Album ZIP (320kbps MP3 + Artwork & License)"
@@ -655,7 +787,7 @@ def build_books_catalog() -> list[dict]:
                 "platform": "Gumroad",
                 "title": gtitle,
                 "category": classify_book_category(gtitle),
-                "language": normalize_lang_code(glang_raw, gtitle),
+                "language": glang_code,
                 "languageLabel": glang_raw,
                 "priceUsd": gprice,
                 "format": gfmt,
@@ -692,6 +824,39 @@ def build_books_catalog() -> list[dict]:
         t = re.sub(r"\(.*?\)", "", t).casefold()
         return re.sub(r"[^a-z0-9]+", " ", t).strip()
 
+    b2r_by_ubl: dict[str, dict] = {}
+    if B2R_LIVE_STORES.exists():
+        b2r_raw = json.loads(B2R_LIVE_STORES.read_text(encoding="utf-8"))
+        for slug, rec in (b2r_raw.get("by_slug") or {}).items():
+            if not isinstance(rec, dict):
+                continue
+            ubl_key = str(rec.get("ubl") or f"https://books2read.com/u/{slug}").strip().rstrip("/")
+            if ubl_key and isinstance(rec.get("stores"), dict):
+                b2r_by_ubl[ubl_key] = rec["stores"]
+
+    _RETAIL_LABELS = {
+        "Apple Books": ("Apple Books Store", "apple-books"),
+        "Smashwords": ("Smashwords eBook Store", "smashwords"),
+        "Everand": ("Everand (Scribd)", "everand"),
+        "Kobo": ("Kobo eBook Store", "kobo"),
+        "Barnes & Noble": ("Barnes & Noble NOOK", "barnes-noble"),
+    }
+
+    def _append_b2r_direct_stores(ubl_url: str, target_links: list[dict], seen_u: set[str]) -> None:
+        stores = b2r_by_ubl.get(ubl_url.rstrip("/"))
+        if not stores:
+            return
+        for store_name, store_url in stores.items():
+            s_url = str(store_url or "").strip()
+            if not s_url or s_url in seen_u:
+                continue
+            lbl, ltype = _RETAIL_LABELS.get(
+                store_name,
+                (store_name, re.sub(r"[^a-z0-9]+", "-", store_name.casefold()).strip("-") or "store"),
+            )
+            target_links.append({"label": lbl, "url": s_url, "type": ltype})
+            seen_u.add(s_url)
+
     groups: dict[str, list[dict]] = {}
     for b in books:
         groups.setdefault(_norm_book(b["title"]), []).append(b)
@@ -707,10 +872,13 @@ def build_books_catalog() -> list[dict]:
         )
         links.append({"label": primary_lbl, "url": b["url"], "type": b["platform"].split()[0].lower()})
         seen_u.add(b["url"])
+        _append_b2r_direct_stores(b["url"], links, seen_u)
         for gurl in gumroad_sibling_by_payhip.get(b["id"], []):
             if gurl not in seen_u:
                 links.append({"label": "Gumroad Storefront", "url": gurl, "type": "gumroad"})
                 seen_u.add(gurl)
+        b_is_bsb = "bsb" in b.get("title", "").casefold() or "berean" in b.get("title", "").casefold()
+        is_d2d_book = b["platform"] == "Global Retailers (Apple Books, Kobo, B&N)"
         for sib in grp:
             if sib["url"] in seen_u:
                 continue
@@ -724,6 +892,9 @@ def build_books_catalog() -> list[dict]:
             if sib.get("asin"):
                 entry_l["asin"] = sib["asin"]
             links.append(entry_l)
+            sib_is_bsb = "bsb" in sib.get("title", "").casefold() or "berean" in sib.get("title", "").casefold()
+            if not is_d2d_book and sib.get("language") == b.get("language") and sib_is_bsb == b_is_bsb:
+                _append_b2r_direct_stores(sib["url"], links, seen_u)
         if b["id"] == "payhip-axhcg":
             if "https://laynefaler.gumroad.com/l/gbopo" not in seen_u:
                 links.append({"label": "Gumroad Free Genesis Comic Starter", "url": "https://laynefaler.gumroad.com/l/gbopo", "type": "gumroad"})

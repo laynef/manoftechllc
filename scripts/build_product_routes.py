@@ -424,6 +424,15 @@ def _build_product_detail_html(
         </div>
       </section>"""
 
+    pdp_cart_controls = ""
+    if item.get("division") == "prints" and item.get("sku"):
+        pdp_cart_controls = (
+            f'<button type="button" class="btn btn-secondary" id="pdp-add-cart-btn" '
+            f'data-sku="{html.escape(str(item["sku"]), quote=True)}" data-product-title="{esc_title}">'
+            f'Add to Order Cart (<span id="pdp-cart-count">0</span>)</button>'
+            f'<a class="btn btn-secondary" id="pdp-view-cart-link" href="../../index.html?cart=1#catalog">View Cart</a>'
+        )
+
     body = f"""
   <main id="main-content" class="wrap" tabindex="-1">
     <nav aria-label="Breadcrumb" class="breadcrumb">
@@ -466,6 +475,7 @@ def _build_product_detail_html(
 
           <div class="hero-actions" style="margin-block: 1rem;">
             {''.join(action_buttons)}
+            {pdp_cart_controls}
             <a class="btn btn-secondary" href="../../markets/">All Market Links</a>
             <a id="download-current-asset" class="btn btn-secondary" href="../../{html.escape(primary_img, quote=True)}" target="_blank" rel="noopener" download>Download Current Image</a>
             <span class="copy">

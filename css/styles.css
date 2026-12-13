@@ -1525,3 +1525,68 @@
   font-weight: 700;
   line-height: 1.3;
 }
+
+.cart-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.65rem;
+}
+
+.cart-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  background: var(--bg-subtle);
+}
+
+.cart-row-info {
+  flex: 1 1 240px;
+  font-size: 0.92rem;
+}
+
+.cart-row-info a {
+  font-weight: 700;
+}
+
+.cart-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.cart-mini-btn {
+  min-block-size: 34px;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.82rem;
+}
+
+.cart-qty {
+  font-weight: 700;
+  font-size: 0.86rem;
+  min-inline-size: 3.5rem;
+  text-align: center;
+}
+
+.cart-totals {
+  margin-block-start: 0.9rem;
+  padding-block-start: 0.85rem;
+  border-block-start: 1px solid var(--border);
+  display: grid;
+  gap: 0.45rem;
+}
+
+.cart-summary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-block-start: 0.25rem;
+}

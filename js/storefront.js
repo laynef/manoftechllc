@@ -46,8 +46,25 @@ const PRODUCT_LANG_NAMES = {
   tl: "Tagalog",
   sw: "Kiswahili",
   af: "Afrikaans",
+  ak: "Akan (Asante Twi)",
+  am: "Amharic",
+  el: "Ελληνικά (Greek)",
+  fa: "فارسی (Persian)",
+  ha: "Hausa",
+  he: "עברית (Hebrew)",
+  hu: "Magyar (Hungarian)",
+  id: "Bahasa Indonesia",
   ig: "Igbo",
+  ms: "Bahasa Melayu",
+  nb: "Norsk Bokmål",
+  ro: "Română (Romanian)",
+  sr: "Српски (Serbian)",
+  tr: "Türkçe (Turkish)",
+  uk: "Українська (Ukrainian)",
+  yo: "Yorùbá",
+  zu: "isiZulu",
 };
+const CART_STORAGE_KEY = "mot_cart_v1";
 const LIVE_CACHE_KEY = "mot_live_feed_v3";
 try {
   localStorage.removeItem("mot_live_feed_v1");
@@ -85,6 +102,23 @@ export async function initStorefront(rootPrefix = "") {
     selectedVariants: new Map(),
     locale: { lang: "en", country: "US" },
   };
+
+  const loadCart = () => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(CART_STORAGE_KEY) || "{}");
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+      const clean = {};
+      for (const [sku, qty] of Object.entries(raw)) {
+        const n = Math.floor(Number(qty));
+        if (sku && Number.isFinite(n) && n > 0) clean[sku] = n;
+      }
+      return clean;
+    } catch {
+      return {};
+    }
+  };
+
+  state.cart = loadCart();
 
   const grid = document.getElementById("catalog-grid");
   const resultCount = document.getElementById("result-count");
@@ -783,7 +817,7 @@ export async function initStorefront(rootPrefix = "") {
       btn.textContent = item.stripeUrl ? "Add to Inquiry Cart" : t(state.locale.lang, "orderPrint");
       btn.addEventListener("click", () => {
         state.cart[item.sku] = (state.cart[item.sku] || 0) + 1;
-        updateCartCount();
+        saveCart();
         detailDialog.close();
         openCartModal();
       });
@@ -985,7 +1019,7 @@ export async function initStorefront(rootPrefix = "") {
       cartBtnMini.setAttribute("aria-label", `+ Cart — ${item.title}`);
       cartBtnMini.addEventListener("click", () => {
         state.cart[item.sku] = (state.cart[item.sku] || 0) + 1;
-        updateCartCount();
+        saveCart();
         trackAddToCart(item, 1);
       });
       footer.append(cartBtnMini);
@@ -996,7 +1030,7 @@ export async function initStorefront(rootPrefix = "") {
       orderBtn.textContent = t(state.locale.lang, "orderPrint");
       orderBtn.addEventListener("click", () => {
         state.cart[item.sku] = (state.cart[item.sku] || 0) + 1;
-        updateCartCount();
+        saveCart();
         trackAddToCart(item, 1);
         openCartModal();
       });
@@ -1082,6 +1116,29 @@ export async function initStorefront(rootPrefix = "") {
     if (cartCount) cartCount.textContent = String(qty);
   };
 
+  const saveCart = () => {
+    const clean = {};
+    for (const [sku, qty] of Object.entries(state.cart)) {
+      const n = Math.floor(Number(qty));
+      if (sku && Number.isFinite(n) && n > 0) clean[sku] = n;
+    }
+    state.cart = clean;
+    try {
+      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(clean));
+    } catch { /* ignore */ }
+    updateCartCount();
+  };
+
+  updateCartCount();
+
+  window.addEventListener("storage", (e) => {
+    if (e.key === CART_STORAGE_KEY) {
+      state.cart = loadCart();
+      updateCartCount();
+      if (cartDialog?.open) renderCartSummary();
+    }
+  });
+
   const renderCartSummary = () => {
     const el = document.getElementById("cart-summary");
     if (!el || !state.catalog) return;
@@ -1094,32 +1151,159 @@ export async function initStorefront(rootPrefix = "") {
       return;
     }
     const ul = document.createElement("ul");
+    ul.className = "cart-list";
     let total = 0;
+    const summaryLines = [];
     for (const [sku, qty] of entries) {
       const item = state.catalog.prints.find((p) => p.sku === sku);
       if (!item) continue;
-      total += item.priceUsd * qty;
+      const lineTotal = item.priceUsd * qty;
+      total += lineTotal;
+      summaryLines.push(`${qty}x ${item.title} [${sku}] ($${lineTotal.toFixed(2)} USD)`);
+
       const li = document.createElement("li");
-      li.textContent = `${qty}× ${item.title} (${sku}) — $${(item.priceUsd * qty).toFixed(2)} USD `;
+      li.className = "cart-row";
+
+      const info = document.createElement("div");
+      info.className = "cart-row-info";
+      const titleLink = document.createElement("a");
+      titleLink.href = `${rootPrefix}p/${encodeURIComponent(item.id)}/`;
+      titleLink.textContent = item.title;
+      const metaSpan = document.createElement("span");
+      metaSpan.className = "card-meta";
+      metaSpan.textContent = ` · ${sku} · $${lineTotal.toFixed(2)} USD`;
+      info.append(titleLink, metaSpan);
+
+      const controls = document.createElement("div");
+      controls.className = "cart-row-actions";
+
+      const decBtn = document.createElement("button");
+      decBtn.type = "button";
+      decBtn.className = "btn btn-secondary cart-mini-btn";
+      decBtn.setAttribute("aria-label", `Decrease quantity for ${item.title}`);
+      decBtn.textContent = "−";
+      decBtn.addEventListener("click", () => {
+        if (qty > 1) state.cart[sku] = qty - 1;
+        else delete state.cart[sku];
+        saveCart();
+        renderCartSummary();
+      });
+
+      const qtySpan = document.createElement("span");
+      qtySpan.className = "cart-qty";
+      qtySpan.textContent = `Qty: ${qty}`;
+
+      const incBtn = document.createElement("button");
+      incBtn.type = "button";
+      incBtn.className = "btn btn-secondary cart-mini-btn";
+      incBtn.setAttribute("aria-label", `Increase quantity for ${item.title}`);
+      incBtn.textContent = "+";
+      incBtn.addEventListener("click", () => {
+        state.cart[sku] = qty + 1;
+        saveCart();
+        renderCartSummary();
+      });
+
+      controls.append(decBtn, qtySpan, incBtn);
+
+      if (item.stripeUrl) {
+        const buyA = document.createElement("a");
+        buyA.className = "btn btn-primary cart-mini-btn";
+        buyA.href = item.stripeUrl;
+        buyA.target = "_blank";
+        buyA.rel = "noopener";
+        buyA.textContent = "Checkout Stripe";
+        controls.append(buyA);
+      }
+
       const rmBtn = document.createElement("button");
       rmBtn.type = "button";
-      rmBtn.className = "btn btn-secondary";
-      rmBtn.style.minBlockSize = "32px";
-      rmBtn.style.padding = "0.2rem 0.5rem";
+      rmBtn.className = "btn btn-secondary cart-mini-btn";
       rmBtn.textContent = "Remove";
       rmBtn.addEventListener("click", () => {
         delete state.cart[sku];
-        updateCartCount();
+        saveCart();
         renderCartSummary();
       });
-      li.append(rmBtn);
+      controls.append(rmBtn);
+
+      li.append(info, controls);
       ul.append(li);
     }
+
+    const promo = getSeasonalPromo();
+    const promoRate = promo.code === "XMAS20" ? 0.8 : 0.85;
+    const promoOff = promo.code === "XMAS20" ? "20% Off" : "15% Off";
+    const totalsBox = document.createElement("div");
+    totalsBox.className = "cart-totals";
+
     const tot = document.createElement("p");
     tot.className = "card-price";
     const fmt = formatPrice(total, state.locale.country, state.locale.lang);
-    tot.textContent = `Subtotal: ${fmt.primary}${fmt.estimate ? ` (${fmt.estimate})` : ""}`;
-    el.append(ul, tot);
+    const promoFmt = formatPrice(total * promoRate, state.locale.country, state.locale.lang);
+    tot.textContent = `Subtotal: ${fmt.primary}${fmt.estimate ? ` (${fmt.estimate})` : ""} · With ${promo.code} (${promoOff}): ${promoFmt.primary}`;
+
+    const shipNote = document.createElement("p");
+    shipNote.className = "card-meta";
+    shipNote.textContent = "Free Standard US Shipping included on every printed hardware SKU. ";
+    const rushA = document.createElement("a");
+    rushA.href = `${rootPrefix}p/print-ship-priority-xmas/`;
+    rushA.textContent = "Need 2–3 Day Rush Priority Shipping ($9.95)?";
+    shipNote.append(rushA);
+
+    const sumActions = document.createElement("div");
+    sumActions.className = "cart-summary-actions";
+
+    const copyWrap = document.createElement("span");
+    copyWrap.className = "copy";
+    const copySumBtn = document.createElement("button");
+    copySumBtn.type = "button";
+    copySumBtn.className = "btn btn-secondary copy-button";
+    copySumBtn.textContent = "Copy Order Summary";
+    const copyTip = document.createElement("span");
+    copyTip.className = "tip";
+    copyTip.setAttribute("role", "status");
+    copyWrap.append(copySumBtn, copyTip);
+
+    let tipTimer = null;
+    copySumBtn.addEventListener("click", async () => {
+      window.clearTimeout(tipTimer);
+      copySumBtn.removeAttribute("data-copied");
+      copySumBtn.removeAttribute("data-failed");
+      const text = [
+        `Man Of Tech LLC Order Cart (${entries.length} SKUs)`,
+        ...summaryLines,
+        `Subtotal: $${total.toFixed(2)} USD | With ${promo.code}: $${(total * promoRate).toFixed(2)} USD`,
+      ].join("\n");
+      let ok = false;
+      try {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      } catch {
+        ok = false;
+      }
+      copySumBtn.setAttribute(ok ? "data-copied" : "data-failed", "");
+      copyTip.textContent = ok ? "Copied summary" : "Copy failed";
+      tipTimer = window.setTimeout(() => {
+        copySumBtn.removeAttribute("data-copied");
+        copySumBtn.removeAttribute("data-failed");
+        copyTip.textContent = "";
+      }, 2200);
+    });
+
+    const clearBtn = document.createElement("button");
+    clearBtn.type = "button";
+    clearBtn.className = "btn btn-secondary";
+    clearBtn.textContent = "Clear Cart";
+    clearBtn.addEventListener("click", () => {
+      state.cart = {};
+      saveCart();
+      renderCartSummary();
+    });
+
+    sumActions.append(copyWrap, clearBtn);
+    totalsBox.append(tot, shipNote, sumActions);
+    el.append(ul, totalsBox);
   };
 
   const openCartModal = () => {
@@ -1366,13 +1550,16 @@ export async function initStorefront(rootPrefix = "") {
 
   await loadCatalog()
     .then(() => {
-      const skuParam = new URLSearchParams(window.location.search).get("sku");
+      const params = new URLSearchParams(window.location.search);
+      const skuParam = params.get("sku");
       if (skuParam && state.catalog) {
         const target = skuParam.trim().toUpperCase();
         const match = allItems().find(
           (x) => String(x.sku || "").toUpperCase() === target || String(x.id || "").toUpperCase() === target
         );
         if (match) openDetailModal(match, 0);
+      } else if (params.get("cart") === "1") {
+        openCartModal();
       }
     })
     .catch((err) => {
