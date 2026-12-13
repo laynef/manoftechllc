@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import html
 import json
 import os
@@ -43,7 +44,13 @@ OG_ALTERNATE_LOCALES = (
 
 
 def atomic_write_text(target: Path, content: str, *, encoding: str = "utf-8") -> None:
-    """Write text into a PID-scoped temp file in target.parent and swap atomically."""
+    """Write text into a PID-scoped temp file in target.parent and swap atomically only when changed."""
+    if target.exists():
+        try:
+            if target.read_text(encoding=encoding) == content:
+                return
+        except OSError:
+            pass
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_name(f".{target.name}.{os.getpid()}.tmp")
     try:
@@ -52,6 +59,16 @@ def atomic_write_text(target: Path, content: str, *, encoding: str = "utf-8") ->
     except Exception:
         tmp.unlink(missing_ok=True)
         raise
+
+
+def _compute_frontend_asset_version() -> str:
+    """Compute a deterministic cache-busting digest from css/ and js/ contents."""
+    h = hashlib.sha256()
+    for p in sorted([ROOT / "css" / "styles.css", *(ROOT / "js").glob("*.js")]):
+        if p.is_file():
+            h.update(p.name.encode("utf-8"))
+            h.update(p.read_bytes())
+    return h.hexdigest()[:10]
 
 
 def json_ld_script(payload: dict) -> str:
@@ -581,7 +598,10 @@ def build_home(catalog: dict) -> str:
         prefix="",
         body_html=body,
         script_entry="import { initStorefront } from './js/storefront.js'; initStorefront('');",
-        extra_head='<link rel="preload" as="image" href="assets/studio/shop_hero_banner.webp" fetchpriority="high">',
+        extra_head=(
+            '<link rel="preload" as="image" href="assets/studio/shop_hero_banner.webp" fetchpriority="high">\n'
+            '  <link rel="alternate" type="application/rss+xml" title="Man Of Tech LLC Google Shopping Product Feed" href="merchant-feed.xml">'
+        ),
         json_ld=home_ld,
     )
 
@@ -1078,34 +1098,37 @@ def build_llms_txt(catalog: dict) -> str:
     lines = [
         "# Man Of Tech LLC (manoftechllc.com)",
         "",
-        f"> Official global storefront operated by Layne Faler (DBA Man Of Tech LLC, Local Keep AI, ForgeLayer Studio, A Follower of Christ), based in Los Angeles, California.",
+        "> Official global storefront operated by Layne Faler (DBA Man Of Tech LLC, Local Keep AI, ForgeLayer Studio, A Follower of Christ), based in Los Angeles, California.",
+        "",
+        "Man Of Tech LLC sells ForgeLayer Studio 3D-printed hardware, Local Keep AI software & IDE plugins, and Christian books, Bibles, and sacred music libraries with permanent catalog routing and checkout links.",
         "",
         "## Catalog Overview",
         f"- Total verified products: {counts.get('total', 0)}",
         f"- Software, AI & IDE Plugins: {counts.get('software', 0)}",
         f"- Books, Bibles, Music Albums & Visual Libraries: {counts.get('books', 0)}",
         f"- ForgeLayer Studio 3D Printed Hardware & STL Vaults: {counts.get('prints', 0)} ({counts.get('bundles', 0)} bundles)",
-        f"- Seasonal Promotion: Code `{promo.get('code', 'XMAS20')}` ({promo.get('percentOff', 20)}% off) + Free Standard US Shipping on orders $35+; year-round 15% off with `SAVE15` / `NEWYEAR15`.",
+        f"- Seasonal Promotion: Code `{promo.get('code', 'XMAS20')}` ({promo.get('percentOff', 20)}% off) + Free Standard US Shipping on every physical US order (plus optional $9.95 2-3 Day Rush); year-round 15% off with `SAVE15` / `NEWYEAR15`.",
         "",
-        "## Key Machine-Readable & Directory URLs",
-        f"- Storefront Home: {DOMAIN}/",
-        f"- All Market URLs & Redirects Directory: {DOMAIN}/markets/",
-        f"- Full Product Catalog JSON: {DOMAIN}/data/catalog.json",
-        f"- Complete Redirect & Product Links JSON: {DOMAIN}/data/links.json",
-        f"- XML Sitemap (with Product Image Extensions): {DOMAIN}/sitemap.xml",
+        "## Machine-Readable Catalog & Feed Endpoints",
+        f"- [Storefront Home]({DOMAIN}/): Interactive storefront with currency estimates and 44 UI languages.",
+        f"- [All Market URLs & Redirects Directory]({DOMAIN}/markets/): Searchable product link index and CSV export.",
+        f"- [Full Product Catalog JSON]({DOMAIN}/data/catalog.json): Complete structured inventory across all divisions.",
+        f"- [Complete Redirect & Product Links JSON]({DOMAIN}/data/links.json): Canonical /p/ and /go/ redirect mappings.",
+        f"- [Google Shopping & Merchant Center XML Feed]({DOMAIN}/merchant-feed.xml): RSS 2.0 product feed for all in-stock physical 3D prints.",
+        f"- [XML Sitemap with Product Images]({DOMAIN}/sitemap.xml): Full crawl sitemap with image extensions.",
         "",
         "## Policies & Support",
-        f"- Customer Support: {DOMAIN}/support/ (laynefaler@gmail.com | +1 669-649-8725)",
-        f"- Privacy Policy: {DOMAIN}/privacy/",
-        f"- Terms of Service: {DOMAIN}/terms/",
-        f"- Refund, Cancellation & Shipping Policy: {DOMAIN}/refunds/",
+        f"- [Customer Support]({DOMAIN}/support/): Contact Layne Faler (laynefaler@gmail.com | +1 669-649-8725).",
+        f"- [Privacy Policy]({DOMAIN}/privacy/): Data handling and security disclosures.",
+        f"- [Terms of Service]({DOMAIN}/terms/): Software, digital publication, and physical hardware terms.",
+        f"- [Refund, Cancellation & Shipping Policy]({DOMAIN}/refunds/): 14-day subscription guarantee and 30-day physical hardware returns.",
         "",
         "## Flagship Redirects",
-        f"- Local Keep AI: {DOMAIN}/go/localkeep/",
-        f"- Holiday Gift Event: {DOMAIN}/go/christmas/",
-        f"- Complete All-8 Digital STL Vault: {DOMAIN}/go/stl-vault/",
-        f"- Priority Christmas Rush Upgrade ($9.95): {DOMAIN}/go/rush-shipping/",
-        f"- Free Bible Study & Genesis Starter Pack: {DOMAIN}/go/free-starter/",
+        f"- [Local Keep AI]({DOMAIN}/go/localkeep/): Private local-first AI platform, desktop apps, and CLI.",
+        f"- [Holiday Gift Event]({DOMAIN}/go/christmas/): Christmas 2026 bundles and gift collections.",
+        f"- [Complete All-8 Digital STL Vault]({DOMAIN}/go/stl-vault/): Instant digital 3D-printable STL/3MF master pack.",
+        f"- [Priority Christmas Rush Upgrade]({DOMAIN}/go/rush-shipping/): Optional $9.95 2-3 day carrier upgrade.",
+        f"- [Free Bible Study & Genesis Starter Pack]({DOMAIN}/go/free-starter/): $0 digital starter download.",
     ]
     return "\n".join(lines) + "\n"
 
@@ -1121,7 +1144,7 @@ def write_pair(slug: str, builder) -> None:
 def main() -> None:
     global ASSET_VERSION
     catalog = json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
-    ASSET_VERSION = re.sub(r"\D", "", str(catalog.get("updatedAt") or ""))[:14] or "20261209"
+    ASSET_VERSION = _compute_frontend_asset_version()
     atomic_write_text(ROOT / "index.html", build_home(catalog))
     write_pair("support", build_support)
     write_pair("privacy", build_privacy)

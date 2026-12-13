@@ -9,25 +9,33 @@ export async function initMarketsDirectory(rootPrefix = "") {
   const countEl = document.getElementById("markets-count");
   const searchEl = document.getElementById("markets-search");
   const divEl = document.getElementById("markets-division");
+  const loadMoreBtn = document.getElementById("markets-load-more");
+  const exportCsvBtn = document.getElementById("export-markets-csv");
   if (!listEl) return;
 
+  const PAGE_STEP = 120;
   let records = [];
-  const state = { query: "", division: "" };
+  const state = { query: "", division: "", shownLimit: PAGE_STEP };
 
-  const render = () => {
+  const getFiltered = () => {
     const q = state.query.trim().toLowerCase();
-    const filtered = records.filter((r) => {
+    return records.filter((r) => {
       if (state.division && r.division !== state.division) return false;
       if (!q) return true;
       const hay = `${r.id} ${r.sku || ""} ${r.title} ${r.detailUrl} ${r.primaryRedirectUrl} ${(r.aliasRedirects || []).join(" ")} ${(r.markets || []).map((m) => `${m.label} ${m.targetUrl} ${m.redirectUrl}`).join(" ")}`.toLowerCase();
       return hay.includes(q);
     });
+  };
 
-    if (countEl) countEl.textContent = `${filtered.length} of ${records.length} products shown`;
+  const render = () => {
+    const filtered = getFiltered();
+    const visible = filtered.slice(0, state.shownLimit);
+
+    if (countEl) countEl.textContent = `Showing ${visible.length} of ${filtered.length} matching products (${records.length} total)`;
     listEl.replaceChildren();
     const frag = document.createDocumentFragment();
 
-    for (const r of filtered.slice(0, 120)) {
+    for (const r of visible) {
       const card = document.createElement("article");
       card.className = "info-card link-dir-card";
       card.dataset.itemId = r.id || "";
@@ -106,11 +114,10 @@ export async function initMarketsDirectory(rootPrefix = "") {
       frag.append(card);
     }
 
-    if (filtered.length > 120) {
-      const note = document.createElement("p");
-      note.className = "card-meta";
-      note.textContent = `Showing first 120 results — filter by search or division, or download data/links.json for all ${filtered.length} products.`;
-      frag.append(note);
+    if (loadMoreBtn) {
+      const rem = filtered.length - visible.length;
+      loadMoreBtn.hidden = rem <= 0;
+      if (rem > 0) loadMoreBtn.textContent = `Show More Products (${rem} remaining)`;
     }
     listEl.append(frag);
   };
@@ -161,20 +168,63 @@ export async function initMarketsDirectory(rootPrefix = "") {
   document.addEventListener("visibilitychange", onResume);
   window.addEventListener("focus", onResume);
 
+  if (loadMoreBtn) {
+    loadMoreBtn.addEventListener("click", () => {
+      state.shownLimit += PAGE_STEP;
+      render();
+    });
+  }
+
+  if (exportCsvBtn) {
+    exportCsvBtn.addEventListener("click", () => {
+      const rows = getFiltered();
+      if (!rows.length) return;
+      const csvCell = (val) => `"${String(val ?? "").replace(/"/g, '""')}"`;
+      const header = ["id", "sku", "division", "title", "detailUrl", "primaryRedirectUrl", "aliasRedirect", "primaryMarketUrl", "imageCount", "primaryImageUrl"];
+      const lines = [header.join(",")];
+      for (const r of rows) {
+        lines.push([
+          r.id,
+          r.sku || "",
+          r.division || "",
+          r.title || "",
+          r.detailUrl || "",
+          r.primaryRedirectUrl || "",
+          (r.aliasRedirects || [])[0] || "",
+          r.markets?.[0]?.targetUrl || "",
+          r.imageCount ?? 0,
+          r.images?.[0] || "",
+        ].map(csvCell).join(","));
+      }
+      const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const blobUrl = URL.createObjectURL(blob);
+      const dl = document.createElement("a");
+      dl.href = blobUrl;
+      dl.download = `manoftechllc-promo-links-${rows.length}.csv`;
+      document.body.append(dl);
+      dl.click();
+      dl.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+      trackEvent("export_markets_csv", { item_count: rows.length, division: state.division || "all" });
+    });
+  }
+
   let searchTimer = null;
   if (searchEl) {
     searchEl.addEventListener("input", () => {
       state.query = searchEl.value;
+      state.shownLimit = PAGE_STEP;
       render();
       window.clearTimeout(searchTimer);
       searchTimer = window.setTimeout(() => {
-        trackSearch(state.query, records.length, "markets");
+        trackSearch(state.query, getFiltered().length, "markets");
       }, 750);
     });
   }
   if (divEl) {
     divEl.addEventListener("change", () => {
       state.division = divEl.value;
+      state.shownLimit = PAGE_STEP;
       render();
       trackEvent("filter_markets", { division: state.division || "all" });
     });

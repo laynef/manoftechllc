@@ -236,6 +236,14 @@ def sync_npm_packages(software: list[dict]) -> None:
             })
 
 
+def _trim_words(text: str, max_chars: int = 90) -> str:
+    clean = " ".join(str(text or "").split())
+    if len(clean) <= max_chars:
+        return clean
+    cut = clean[: max(1, max_chars - 1)].rsplit(" ", 1)[0].rstrip(",;:-")
+    return f"{cut}…" if cut else clean[: max_chars - 1] + "…"
+
+
 def sync_github_repos(software: list[dict]) -> None:
     known_slugs: set[str] = {"laynef/manoftechllc"}
     for item in software:
@@ -287,7 +295,7 @@ def sync_github_repos(software: list[dict]) -> None:
             "division": "software",
             "category": "AI & Developer Integrations" if "localkeep" in name.lower() else "Developer & Open-Source Tools",
             "title": name,
-            "subtitle": desc[:90] if desc else "Open-source software by Man Of Tech LLC",
+            "subtitle": _trim_words(desc, 90) if desc else "Open-source software by Man Of Tech LLC",
             "description": desc or f"Public GitHub repository {full_name} by Man Of Tech LLC.",
             "priceUsd": 0.0,
             "priceLabel": "Free · GitHub",
@@ -407,11 +415,11 @@ def main() -> int:
                 pkg_gal = media_builder.build_package_gallery(
                     item["id"],
                     item.get("title", "Man Of Tech Tool"),
-                    item.get("subtitle", "Official Man Of Tech LLC Software"),
+                    _trim_words(item.get("subtitle", "Official Man Of Tech LLC Software"), 100),
                     item.get("url", "https://manoftechllc.com"),
                     cmd,
                     [
-                        item.get("description", "Maintained by Man Of Tech LLC")[:85],
+                        _trim_words(item.get("description", "Maintained by Man Of Tech LLC"), 115),
                         f"Category: {item.get('category', 'Software')}",
                         f"Platform: {', '.join(item.get('platforms', ['Cross-Platform']))}",
                     ],

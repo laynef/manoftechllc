@@ -135,21 +135,40 @@ def extract_video_frames(mp4: Path, prefix: str, timestamps: tuple[str, ...] = (
     return results
 
 
-def _wrap_lines(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, max_w: int) -> list[str]:
+def _trim_words(text: str, max_chars: int = 120) -> str:
+    clean = " ".join(str(text or "").split())
+    if len(clean) <= max_chars:
+        return clean
+    cut = clean[: max(1, max_chars - 1)].rsplit(" ", 1)[0].rstrip(",;:-")
+    return f"{cut}…" if cut else clean[: max_chars - 1] + "…"
+
+
+def _wrap_lines(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, max_w: int, max_lines: int = 5) -> list[str]:
     words = text.split()
     lines: list[str] = []
     cur = ""
-    for w in words:
+    i = 0
+    while i < len(words):
+        w = words[i]
         test = f"{cur} {w}".strip()
         box = draw.textbbox((0, 0), test, font=font)
         if box[2] - box[0] <= max_w or not cur:
             cur = test
+            i += 1
         else:
             lines.append(cur)
-            cur = w
-    if cur:
+            cur = ""
+            if len(lines) >= max_lines - 1:
+                rem = " ".join(words[i:])
+                rbox = draw.textbbox((0, 0), rem, font=font)
+                if rbox[2] - rbox[0] <= max_w:
+                    cur = rem
+                    break
+                cur = _trim_words(rem, max(24, int(len(rem) * max_w / max(rbox[2] - rbox[0], 1))))
+                break
+    if cur and len(lines) < max_lines:
         lines.append(cur)
-    return lines[:5]
+    return lines[:max_lines]
 
 
 def render_showcase_card(
@@ -221,13 +240,13 @@ def render_showcase_card(
         y += title_step
 
     y += 12
-    for line in _wrap_lines(draw, subtitle, f_sub, W - 180)[:2]:
+    for line in _wrap_lines(draw, subtitle, f_sub, W - 180, max_lines=3):
         draw.text((90, y), line, font=f_sub, fill=sub_col)
         y += 38
 
     y += 24
     for b in bullets[:4]:
-        for idx_l, line in enumerate(_wrap_lines(draw, b, f_body, W - 220)[:2]):
+        for idx_l, line in enumerate(_wrap_lines(draw, b, f_body, W - 220, max_lines=2)):
             prefix = "✓  " if idx_l == 0 else "   "
             draw.text((96, y), prefix + line, font=f_body, fill=body_col)
             y += 38
@@ -292,7 +311,7 @@ def enhance_software_gallery(item: dict, existing: list[str]) -> list[str]:
                 "title": item.get("title", pid),
                 "subtitle": item.get("subtitle") or "Commercial & Developer Ready Software",
                 "bullets": [
-                    item.get("description", "")[:140],
+                    _trim_words(item.get("description", ""), 135),
                     f"Platforms: {plat_str}",
                     f"Pricing: {tiers}",
                     "Maintained by Layne Faler · Man Of Tech LLC",
@@ -305,7 +324,7 @@ def enhance_software_gallery(item: dict, existing: list[str]) -> list[str]:
         (
             f"{pid}-ecosystem.webp",
             {
-                "badge": f"ECOSYSTEM & GLOBAL AVAILABILITY",
+                "badge": "ECOSYSTEM & GLOBAL AVAILABILITY",
                 "title": f"{item.get('title', pid)} · Compatibility",
                 "subtitle": langs,
                 "bullets": [
@@ -322,7 +341,7 @@ def enhance_software_gallery(item: dict, existing: list[str]) -> list[str]:
         (
             f"{pid}-quickstart.webp",
             {
-                "badge": f"INSTANT DEPLOYMENT · {item.get('priceLabel', 'LIVE')}",
+                "badge": f"INSTANT ACCESS · {item.get('priceLabel', 'LIVE')}",
                 "title": f"Get Started with {item.get('title', pid)}",
                 "subtitle": "Direct Official Link, Redirect & Commercial Support",
                 "bullets": [
@@ -334,6 +353,22 @@ def enhance_software_gallery(item: dict, existing: list[str]) -> list[str]:
                 "code_snippet": f"https://manoftechllc.com/p/{pid}/",
                 "accent": (109, 40, 217),
                 "bg_color": (23, 37, 84),
+            },
+        ),
+        (
+            f"{pid}-architecture.webp",
+            {
+                "badge": "VERIFIED RELEASE · MAN OF TECH LLC",
+                "title": f"{item.get('title', pid)} · Specs",
+                "subtitle": "Permanent catalog listing with verified official destination links",
+                "bullets": [
+                    f"Category: {item.get('category', 'Software')}",
+                    f"Target Platforms: {plat_str}",
+                    f"Permanent Product Page: manoftechllc.com/p/{pid}/",
+                ],
+                "code_snippet": primary_url,
+                "accent": (180, 83, 9),
+                "bg_color": (24, 34, 56),
             },
         ),
     ]
@@ -354,8 +389,8 @@ def build_package_gallery(pkg_id: str, title: str, subtitle: str, url: str, inst
         ASSETS_SOFTWARE / f"{slug}-1.webp",
         badge="Open Source Tool · MIT License",
         title=title,
-        subtitle=subtitle,
-        bullets=features,
+        subtitle=_trim_words(subtitle, 108),
+        bullets=[_trim_words(f, 118) for f in features],
         code_snippet=install_cmd,
         accent=(29, 78, 216),
     )
@@ -630,7 +665,54 @@ def build_software_galleries() -> dict[str, list[str]]:
     )
     galleries["soft-bibletrumper"] = list(dict.fromkeys(bt_slides))
 
-    # 7. Keep fallback slot empty so every software item owns exclusive bespoke media
+    # 7. Dedicated galleries for Local Keep AI Mobile & Lily Bell Melody
+    lk_icon = SAGE_DESKTOP_ICON if SAGE_DESKTOP_ICON.exists() else (SAGE_ASSETS / "logo.png")
+    galleries["soft-local-keep-mobile"] = [
+        render_showcase_card(
+            ASSETS_SOFTWARE / "soft-local-keep-mobile-1.webp",
+            badge="Android · Google Play",
+            title="Local Keep AI Mobile",
+            subtitle="On-Device & Cloud Private AI Assistant for Android",
+            bullets=[
+                "Run open-weight AI models directly on Android or sync your workspace",
+                "Supports offline GGUF prompts, chat history & cloud models",
+                "Free companion app by Man Of Tech LLC",
+            ],
+            code_snippet="play.google.com/store/apps/details?id=com.sageworksai.mobile",
+            accent=(29, 78, 216),
+            icon_path=lk_icon,
+        ),
+    ]
+
+    lbm_slides: list[str] = []
+    lbm_live_webp = ASSETS_SOFTWARE / "lilybellmelody-live-src.webp"
+    lbm_live_png = ASSETS_SOFTWARE / "lilybellmelody-live-src.png"
+    if lbm_live_png.exists():
+        w = save_webp(lbm_live_png, lbm_live_webp, max_dim=(1280, 960), quality=84)
+        if w:
+            lbm_slides.append(w)
+        lbm_live_png.unlink(missing_ok=True)
+    elif lbm_live_webp.exists() and lbm_live_webp.stat().st_size > 1500:
+        lbm_slides.append(lbm_live_webp.relative_to(ROOT).as_posix())
+    lbm_slides.append(
+        render_showcase_card(
+            ASSETS_SOFTWARE / "gh-lilybellmelody-1.webp",
+            badge="Free Web Sanctuary · Music & Art",
+            title="Lily Bell Melody",
+            subtitle="Music, Cinema Reels & Guided Affirmations Web Platform",
+            bullets=[
+                "Stream Poolside Paradise, Living in a Dream & guided affirmations",
+                "Explore custom Silver Foil, Gold Bullion & Midnight Sterling themes",
+                "Permanent web platform + open GitHub Pages repository",
+            ],
+            code_snippet="https://lilybellmelody.com",
+            accent=(202, 138, 4),
+            bg_color=(15, 23, 42),
+        )
+    )
+    galleries["gh-lilybellmelody"] = list(dict.fromkeys(lbm_slides))
+
+    # 8. Keep fallback slot empty so every software item owns exclusive bespoke media
     galleries["__fallback__"] = []
     return galleries
 

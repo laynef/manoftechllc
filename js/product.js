@@ -148,6 +148,66 @@ export function initProductPage(productId, rootPrefix = "../../") {
   document.addEventListener("visibilitychange", onResume);
   window.addEventListener("focus", onResume);
 
+  const legacyCopy = (text) => {
+    const prevFocus = document.activeElement;
+    const field = Object.assign(document.createElement("textarea"), { value: text });
+    field.setAttribute("readonly", "");
+    field.style.cssText = "position:fixed;inset-block-start:0;opacity:0";
+    document.body.append(field);
+    field.select();
+    try {
+      return document.execCommand("copy");
+    } finally {
+      field.remove();
+      prevFocus?.focus?.({ preventScroll: true });
+    }
+  };
+
+  let lastStatusMsg = "";
+  let shareTimer = null;
+  const reportCopy = (btn, statusEl, ok, okLabel = "Copied") => {
+    window.clearTimeout(shareTimer);
+    btn.removeAttribute("data-copied");
+    btn.removeAttribute("data-failed");
+    let msg = ok ? okLabel : "Copy failed";
+    if (msg === lastStatusMsg) msg += "\u00A0";
+    lastStatusMsg = msg;
+    if (statusEl) statusEl.textContent = "";
+    void btn.offsetWidth;
+    btn.setAttribute(ok ? "data-copied" : "data-failed", "");
+    if (statusEl) {
+      requestAnimationFrame(() => { statusEl.textContent = msg; });
+    }
+    shareTimer = window.setTimeout(() => {
+      btn.removeAttribute("data-copied");
+      btn.removeAttribute("data-failed");
+      if (statusEl) statusEl.textContent = "";
+    }, 2200);
+  };
+
+  const shareBtn = document.getElementById("share-product-btn");
+  const shareStatus = document.getElementById("share-product-status");
+  if (shareBtn) {
+    shareBtn.addEventListener("click", async () => {
+      const targetUrl = shareBtn.getAttribute("data-share-url") || window.location.href;
+      const shareTitle = shareBtn.getAttribute("data-share-title") || document.title;
+      try {
+        if (navigator.share && window.matchMedia?.("(pointer: coarse)")?.matches) {
+          await navigator.share({ title: shareTitle, url: targetUrl });
+          reportCopy(shareBtn, shareStatus, true, "Shared");
+          trackEvent("share", { method: "web_share", content_type: "product", item_id: itemData?.sku || itemData?.id || productId });
+          return;
+        }
+        await navigator.clipboard.writeText(targetUrl);
+        reportCopy(shareBtn, shareStatus, true, "Link copied");
+        trackEvent("share", { method: "clipboard", content_type: "product", item_id: itemData?.sku || itemData?.id || productId });
+      } catch {
+        const fallbackOk = legacyCopy(targetUrl);
+        reportCopy(shareBtn, shareStatus, fallbackOk, "Link copied");
+      }
+    });
+  }
+
   document.querySelectorAll("[data-copy-url]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const target = btn.getAttribute("data-copy-url") || "";
@@ -159,7 +219,10 @@ export function initProductPage(productId, rootPrefix = "../../") {
         trackEvent("copy_market_url", { target_url: target, item_id: itemData?.sku || itemData?.id || productId });
         setTimeout(() => { btn.textContent = orig; }, 1600);
       } catch {
-        window.prompt("Copy URL:", target);
+        if (legacyCopy(target)) {
+          btn.textContent = "Copied!";
+          setTimeout(() => { btn.textContent = orig; }, 1600);
+        }
       }
     });
   });

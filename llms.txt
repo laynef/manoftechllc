@@ -2,29 +2,32 @@
 
 > Official global storefront operated by Layne Faler (DBA Man Of Tech LLC, Local Keep AI, ForgeLayer Studio, A Follower of Christ), based in Los Angeles, California.
 
+Man Of Tech LLC sells ForgeLayer Studio 3D-printed hardware, Local Keep AI software & IDE plugins, and Christian books, Bibles, and sacred music libraries with permanent catalog routing and checkout links.
+
 ## Catalog Overview
 - Total verified products: 1340
 - Software, AI & IDE Plugins: 28
 - Books, Bibles, Music Albums & Visual Libraries: 220
 - ForgeLayer Studio 3D Printed Hardware & STL Vaults: 1092 (63 bundles)
-- Seasonal Promotion: Code `XMAS20` (20% off) + Free Standard US Shipping on orders $35+; year-round 15% off with `SAVE15` / `NEWYEAR15`.
+- Seasonal Promotion: Code `XMAS20` (20% off) + Free Standard US Shipping on every physical US order (plus optional $9.95 2-3 Day Rush); year-round 15% off with `SAVE15` / `NEWYEAR15`.
 
-## Key Machine-Readable & Directory URLs
-- Storefront Home: https://manoftechllc.com/
-- All Market URLs & Redirects Directory: https://manoftechllc.com/markets/
-- Full Product Catalog JSON: https://manoftechllc.com/data/catalog.json
-- Complete Redirect & Product Links JSON: https://manoftechllc.com/data/links.json
-- XML Sitemap (with Product Image Extensions): https://manoftechllc.com/sitemap.xml
+## Machine-Readable Catalog & Feed Endpoints
+- [Storefront Home](https://manoftechllc.com/): Interactive storefront with currency estimates and 44 UI languages.
+- [All Market URLs & Redirects Directory](https://manoftechllc.com/markets/): Searchable product link index and CSV export.
+- [Full Product Catalog JSON](https://manoftechllc.com/data/catalog.json): Complete structured inventory across all divisions.
+- [Complete Redirect & Product Links JSON](https://manoftechllc.com/data/links.json): Canonical /p/ and /go/ redirect mappings.
+- [Google Shopping & Merchant Center XML Feed](https://manoftechllc.com/merchant-feed.xml): RSS 2.0 product feed for all in-stock physical 3D prints.
+- [XML Sitemap with Product Images](https://manoftechllc.com/sitemap.xml): Full crawl sitemap with image extensions.
 
 ## Policies & Support
-- Customer Support: https://manoftechllc.com/support/ (laynefaler@gmail.com | +1 669-649-8725)
-- Privacy Policy: https://manoftechllc.com/privacy/
-- Terms of Service: https://manoftechllc.com/terms/
-- Refund, Cancellation & Shipping Policy: https://manoftechllc.com/refunds/
+- [Customer Support](https://manoftechllc.com/support/): Contact Layne Faler (laynefaler@gmail.com | +1 669-649-8725).
+- [Privacy Policy](https://manoftechllc.com/privacy/): Data handling and security disclosures.
+- [Terms of Service](https://manoftechllc.com/terms/): Software, digital publication, and physical hardware terms.
+- [Refund, Cancellation & Shipping Policy](https://manoftechllc.com/refunds/): 14-day subscription guarantee and 30-day physical hardware returns.
 
 ## Flagship Redirects
-- Local Keep AI: https://manoftechllc.com/go/localkeep/
-- Holiday Gift Event: https://manoftechllc.com/go/christmas/
-- Complete All-8 Digital STL Vault: https://manoftechllc.com/go/stl-vault/
-- Priority Christmas Rush Upgrade ($9.95): https://manoftechllc.com/go/rush-shipping/
-- Free Bible Study & Genesis Starter Pack: https://manoftechllc.com/go/free-starter/
+- [Local Keep AI](https://manoftechllc.com/go/localkeep/): Private local-first AI platform, desktop apps, and CLI.
+- [Holiday Gift Event](https://manoftechllc.com/go/christmas/): Christmas 2026 bundles and gift collections.
+- [Complete All-8 Digital STL Vault](https://manoftechllc.com/go/stl-vault/): Instant digital 3D-printable STL/3MF master pack.
+- [Priority Christmas Rush Upgrade](https://manoftechllc.com/go/rush-shipping/): Optional $9.95 2-3 day carrier upgrade.
+- [Free Bible Study & Genesis Starter Pack](https://manoftechllc.com/go/free-starter/): $0 digital starter download.

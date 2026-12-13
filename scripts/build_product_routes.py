@@ -120,8 +120,8 @@ def _build_product_detail_html(
     item: dict,
     link_record: dict,
     page_shell: Callable[..., str],
-    catalog_updated_at: str = "",
     family_variants: list[dict] | None = None,
+    related_items: list[dict] | None = None,
     img_dim_cache: dict[str, tuple[int, int]] | None = None,
 ) -> str:
     pid = item["id"]
@@ -394,7 +394,35 @@ def _build_product_detail_html(
         for i, g in enumerate(gallery)
     )
 
-    product_payload = json.dumps({**item, "catalogUpdatedAt": catalog_updated_at}, ensure_ascii=False).replace("</", "<\\/")
+    product_payload = json.dumps(item, ensure_ascii=False).replace("</", "<\\/")
+
+    related_html = ""
+    if related_items:
+        rel_cards = []
+        for rel in related_items[:4]:
+            r_id = rel["id"]
+            r_title = html.escape(rel.get("title", r_id))
+            r_img = rel.get("image") or ((rel.get("gallery") or [primary_img])[0])
+            r_price = float(rel.get("priceUsd") or 0)
+            r_price_disp = rel.get("priceLabel") or ("Free" if r_price <= 0 else f"${r_price:,.2f} USD")
+            rel_cards.append(
+                f'<article class="visual-asset-tile related-card">'
+                f'<a class="visual-asset-preview" href="../../p/{html.escape(r_id, quote=True)}/">'
+                f'<img src="../../{html.escape(r_img, quote=True)}" alt="{r_title}" width="320" height="240" loading="lazy">'
+                f'</a>'
+                f'<figcaption class="related-card-body">'
+                f'<a class="card-title-link" href="../../p/{html.escape(r_id, quote=True)}/">{r_title}</a>'
+                f'<span class="card-meta">{html.escape(r_price_disp)}</span>'
+                f'</figcaption>'
+                f'</article>'
+            )
+        related_html = f"""
+      <section class="visual-grid-section" aria-labelledby="related-products-heading">
+        <h2 id="related-products-heading">Pairs Well With &amp; Popular Holiday Picks</h2>
+        <div class="visual-asset-grid related-grid">
+          {''.join(rel_cards)}
+        </div>
+      </section>"""
 
     body = f"""
   <main id="main-content" class="wrap" tabindex="-1">
@@ -440,10 +468,14 @@ def _build_product_detail_html(
             {''.join(action_buttons)}
             <a class="btn btn-secondary" href="../../markets/">All Market Links</a>
             <a id="download-current-asset" class="btn btn-secondary" href="../../{html.escape(primary_img, quote=True)}" target="_blank" rel="noopener" download>Download Current Image</a>
+            <span class="copy">
+              <button type="button" class="btn btn-secondary copy-button" id="share-product-btn" data-share-url="{DOMAIN}/p/{html.escape(pid, quote=True)}/" data-share-title="{esc_title}">Share / Copy Link</button>
+              <span class="tip" role="status" id="share-product-status"></span>
+            </span>
           </div>
           <div class="holiday-promo-strip" aria-label="Holiday offer and fast dispatch">
             <span class="promo-badge">XMAS20 · 20% OFF</span>
-            <span>Use code <strong>XMAS20</strong> on Stripe &amp; digital editions · Free shipping on orders $35+</span>
+            <span>Use code <strong>XMAS20</strong> on Stripe &amp; digital editions · Free Standard US Shipping included</span>
             <a href="../../p/print-ship-priority-xmas/">Add 2-3 Day Rush Shipping ($9.95)</a>
           </div>
 
@@ -476,6 +508,7 @@ def _build_product_detail_html(
           </table>
         </div>
       </section>
+      {related_html}
     </article>
 
     <script type="application/json" id="product-json-data">{product_payload}</script>
@@ -512,6 +545,8 @@ def build_markets_page(prefix: str, counts: dict, page_shell: Callable[..., str]
 
       <div class="hero-actions" style="margin-block: 1rem;">
         <a class="btn btn-primary" href="{prefix}data/links.json" target="_blank" rel="noopener" download>Download Full Links JSON</a>
+        <button type="button" class="btn btn-secondary" id="export-markets-csv">Export Promo Links CSV</button>
+        <a class="btn btn-secondary" href="{prefix}merchant-feed.xml" target="_blank" rel="noopener">Google Shopping XML Feed</a>
         <a class="btn btn-secondary" href="{prefix}go/holiday-bundle/">Test Holiday Bundle Redirect (/go/holiday-bundle/)</a>
         <a class="btn btn-secondary" href="{prefix}index.html">Back to Visual Storefront</a>
       </div>
@@ -530,6 +565,9 @@ def build_markets_page(prefix: str, counts: dict, page_shell: Callable[..., str]
 
       <p id="markets-count" class="card-meta" role="status" aria-live="polite">Loading directory...</p>
       <div id="markets-list" class="link-dir-grid"></div>
+      <div class="load-more-wrap">
+        <button type="button" id="markets-load-more" class="btn btn-secondary" hidden>Show More Products</button>
+      </div>
     </article>
   </main>
 """
@@ -604,6 +642,37 @@ def generate_all_routes(catalog: dict, page_shell: Callable[..., str]) -> None:
             variants_by_family.setdefault(fam, []).append(p_it)
     for fam_list in variants_by_family.values():
         fam_list.sort(key=lambda x: mat_order.get(str(x.get("filamentKey") or ""), 9))
+
+    # Pre-index category items and flagship bundles for deterministic related cross-sell suggestions
+    by_category: dict[str, list[dict]] = {}
+    holiday_bundles: list[dict] = []
+    for it in all_items:
+        by_category.setdefault(str(it.get("category") or ""), []).append(it)
+        if it.get("isBundle") and it.get("filamentKey", "black_pla") in ("white_pla", "black_pla"):
+            holiday_bundles.append(it)
+
+    def _pick_related(target_item: dict) -> list[dict]:
+        tid = target_item["id"]
+        tfam = str(target_item.get("designFamily") or "")
+        seen_ids = {tid}
+        seen_fams = {tfam} if tfam else set()
+        picked: list[dict] = []
+        candidates = [
+            *by_category.get(str(target_item.get("category") or ""), []),
+            *holiday_bundles,
+        ]
+        for cand in candidates:
+            cid = cand["id"]
+            cfam = str(cand.get("designFamily") or "")
+            if cid in seen_ids or (cfam and cfam in seen_fams) or cand.get("filamentKey") == "clear_pla":
+                continue
+            seen_ids.add(cid)
+            if cfam:
+                seen_fams.add(cfam)
+            picked.append(cand)
+            if len(picked) >= 4:
+                break
+        return picked
 
     link_records: list[dict] = []
     used_redirect_slugs: set[str] = set()
@@ -706,14 +775,15 @@ def generate_all_routes(catalog: dict, page_shell: Callable[..., str]) -> None:
         p_dir.mkdir(parents=True, exist_ok=True)
         valid_p_ids.add(pid)
         fam_vars = variants_by_family.get(str(item.get("designFamily") or ""), [])
+        rel_vars = _pick_related(item)
         atomic_write_text(
             p_dir / "index.html",
             _build_product_detail_html(
                 item,
                 rec,
                 page_shell,
-                str(catalog.get("updatedAt") or ""),
                 fam_vars,
+                rel_vars,
                 img_dim_cache=img_dim_cache,
             ),
         )
@@ -805,4 +875,81 @@ def generate_all_routes(catalog: dict, page_shell: Callable[..., str]) -> None:
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n'
         f"{sm_rows}\n</urlset>\n",
     )
-    print(f"Generated {len(link_records)} product pages (/p/), {len(used_redirect_slugs)} redirects (/go/), /markets/, and data/links.json")
+
+    # Google Merchant Center / Shopping RSS 2.0 XML Product Feed for stocked physical hardware
+    def _feed_img(rel_path: str) -> str:
+        jpg_cand = ROOT / "assets" / "prints-jpg" / f"{Path(rel_path).stem}.jpg"
+        if jpg_cand.exists():
+            return f"{DOMAIN}/assets/prints-jpg/{jpg_cand.name}"
+        return f"{DOMAIN}/{rel_path}"
+
+    def _color_label(fil: str, fkey: str) -> str:
+        if fkey == "white_pla" or "white" in fil.lower():
+            return "Matte White"
+        if fkey == "pa612_cf" or "612" in fil:
+            return "Matte Charcoal Black"
+        return "Matte Black"
+
+    feed_items_xml: list[str] = []
+    for item in catalog.get("prints", []):
+        if item.get("isDigital") or not item.get("stripeUrl"):
+            continue
+        sku = str(item.get("sku") or "").strip()
+        price_val = float(item.get("priceUsd") or 0)
+        if not sku or sku == "SHIP-PRIORITY-XMAS" or price_val <= 0:
+            continue
+        gal = item.get("gallery") or ([item["image"]] if item.get("image") else [])
+        if not gal:
+            continue
+        main_img = _feed_img(gal[0])
+        add_imgs = "".join(
+            f"<g:additional_image_link>{html.escape(_feed_img(g))}</g:additional_image_link>"
+            for g in gal[1:5]
+        )
+        fil = str(item.get("filament") or "PLA")
+        fkey = str(item.get("filamentKey") or "")
+        fam = str(item.get("designFamily") or "").strip()
+        fam_tag = f"<g:item_group_id>{html.escape(fam)}</g:item_group_id>" if fam else ""
+        grams = item.get("grams")
+        weight_tag = f"<g:shipping_weight>{float(grams):.1f} g</g:shipping_weight>" if grams and float(grams) > 0 else ""
+        avail = "preorder" if item.get("status") == "phase2_upcoming" else "in_stock"
+        desc_clean = html.escape(" ".join(str(item.get("description") or item["title"]).split())[:4500])
+        cat_clean = html.escape(str(item.get("category") or "Hardware"))
+        feed_items_xml.append(
+            "    <item>\n"
+            f"      <g:id>{html.escape(sku)}</g:id>\n"
+            f"      <title>{html.escape(str(item['title'])[:150])}</title>\n"
+            f"      <g:title>{html.escape(str(item['title'])[:150])}</g:title>\n"
+            f"      <description>{desc_clean}</description>\n"
+            f"      <g:description>{desc_clean}</g:description>\n"
+            f"      <link>{DOMAIN}/p/{html.escape(item['id'])}/</link>\n"
+            f"      <g:link>{DOMAIN}/p/{html.escape(item['id'])}/</g:link>\n"
+            f"      <g:image_link>{html.escape(main_img)}</g:image_link>\n"
+            f"      {add_imgs}\n"
+            "      <g:condition>new</g:condition>\n"
+            f"      <g:availability>{avail}</g:availability>\n"
+            f"      <g:price>{price_val:.2f} USD</g:price>\n"
+            "      <g:brand>Man Of Tech LLC</g:brand>\n"
+            f"      <g:mpn>{html.escape(sku)}</g:mpn>\n"
+            "      <g:identifier_exists>false</g:identifier_exists>\n"
+            "      <g:google_product_category>Home &amp; Garden &gt; Decor</g:google_product_category>\n"
+            f"      <g:product_type>{cat_clean}</g:product_type>\n"
+            f"      <g:material>{html.escape(fil)}</g:material>\n"
+            f"      <g:color>{html.escape(_color_label(fil, fkey))}</g:color>\n"
+            f"      {fam_tag}{weight_tag}\n"
+            "      <g:shipping><g:country>US</g:country><g:service>Standard US Shipping</g:service><g:price>0.00 USD</g:price></g:shipping>\n"
+            "    </item>"
+        )
+
+    merchant_xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">\n'
+        "  <channel>\n"
+        "    <title>Man Of Tech LLC — ForgeLayer Studio Product Feed</title>\n"
+        f"    <link>{DOMAIN}/</link>\n"
+        "    <description>Official Google Merchant Center product feed for in-stock ForgeLayer Studio 3D printed hardware and gift bundles from Man Of Tech LLC (code XMAS20 for 20% off).</description>\n"
+        + "\n".join(feed_items_xml)
+        + "\n  </channel>\n</rss>\n"
+    )
+    atomic_write_text(ROOT / "merchant-feed.xml", merchant_xml)
+    print(f"Generated {len(link_records)} product pages (/p/), {len(used_redirect_slugs)} redirects (/go/), /markets/, data/links.json, and {len(feed_items_xml)} Google Shopping feed items (merchant-feed.xml)")

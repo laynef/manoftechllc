@@ -64,7 +64,7 @@
     gtag('js', new Date());
     gtag('config', 'G-W7C7J6R4MB');
   </script>
-  <link rel="stylesheet" href="../css/styles.css?v=20261213034050">
+  <link rel="stylesheet" href="../css/styles.css?v=25a98c9e25">
 </head>
 <body>
   <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
@@ -136,6 +136,8 @@
 
       <div class="hero-actions" style="margin-block: 1rem;">
         <a class="btn btn-primary" href="../data/links.json" target="_blank" rel="noopener" download>Download Full Links JSON</a>
+        <button type="button" class="btn btn-secondary" id="export-markets-csv">Export Promo Links CSV</button>
+        <a class="btn btn-secondary" href="../merchant-feed.xml" target="_blank" rel="noopener">Google Shopping XML Feed</a>
         <a class="btn btn-secondary" href="../go/holiday-bundle/">Test Holiday Bundle Redirect (/go/holiday-bundle/)</a>
         <a class="btn btn-secondary" href="../index.html">Back to Visual Storefront</a>
       </div>
@@ -154,6 +156,9 @@
 
       <p id="markets-count" class="card-meta" role="status" aria-live="polite">Loading directory...</p>
       <div id="markets-list" class="link-dir-grid"></div>
+      <div class="load-more-wrap">
+        <button type="button" id="markets-load-more" class="btn btn-secondary" hidden>Show More Products</button>
+      </div>
     </article>
   </main>
 
@@ -198,7 +203,7 @@
   </footer>
 
   <script type="module">
-    import { initMarketsDirectory } from '../js/markets.js?v=20261213034050'; initMarketsDirectory('../');
+    import { initMarketsDirectory } from '../js/markets.js?v=25a98c9e25'; initMarketsDirectory('../');
   </script>
 </body>
 </html>

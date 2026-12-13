@@ -68,46 +68,83 @@ def normalize_lang_code(raw: str, title: str = "") -> str:
     low = f"{raw} {title}".casefold()
     if "34-language" in low or "34 language" in low or "multilingual" in low:
         return "multi"
-    if "de-de" in low or "german" in low:
-        return "de"
-    if "fr-fr" in low or "french" in low:
-        return "fr"
-    if "pt-br" in low or "portuguese" in low or "português" in low:
+    if "_pol" in low or "polish" in low or "polski" in low or "gdańska" in low:
+        return "pl"
+    if "_ces" in low or "czech" in low or "česk" in low or "kralická" in low or "nový zákon" in low:
+        return "cs"
+    if "_pt-br" in low or "brazil" in low or "brasil" in low:
         return "pt-BR"
-    if "pt-pt" in low:
+    if "_pt-pt" in low or "portugal" in low:
         return "pt-PT"
-    if "es-419" in low or "es-es" in low or "spanish" in low or "español" in low:
-        return "es"
-    if "it-it" in low or "italian" in low:
+    if "portuguese" in low or "português" in low:
+        return "pt-BR"
+    if "_de-de" in low or "german" in low or "deutsch" in low or "lutherbibel" in low:
+        return "de"
+    if "_fr-fr" in low or "french" in low or "français" in low or "louis segond" in low:
+        return "fr"
+    if "_it-it" in low or "italian" in low or "italiano" in low or "bibbia" in low:
         return "it"
-    if "tagalog" in low or "_tgl" in low or "filipino" in low:
-        return "tl"
-    if "swahili" in low or "_swh" in low or "kiswahili" in low:
+    if "_swh" in low or "swahili" in low or "kiswahili" in low or "biblia ya kasi" in low:
         return "sw"
-    if "arabic" in low or "arb" in low:
-        return "ar"
+    if "_tgl" in low or "tagalog" in low or "filipino" in low or "bibliyang" in low:
+        return "tl"
+    if "_nld" in low or "dutch" in low or "nederlands" in low or "bijbel" in low:
+        return "nl"
+    if "_swe" in low or "swedish" in low or "svenska" in low or "bibeln" in low:
+        return "sv"
+    if "_afr" in low or "afrikaans" in low:
+        return "af"
+    if "_ibo" in low or "igbo" in low or "baịbụlụ" in low:
+        return "ig"
+    if "_vie" in low or "vietnamese" in low or "tiếng việt" in low or "kinh thánh" in low:
+        return "vi"
+    if "_rus" in low or "russian" in low or "русский" in low:
+        return "ru"
     if "_jpn" in low or "japanese" in low:
         return "ja"
     if "_hin" in low or "hindi" in low:
         return "hi"
-    if "_nld" in low or "dutch" in low:
-        return "nl"
-    if "_swe" in low or "swedish" in low:
-        return "sv"
-    if "_pol" in low or "polish" in low:
-        return "pl"
-    if "_ces" in low or "czech" in low:
-        return "cs"
+    if "_ben" in low or "bengali" in low:
+        return "bn"
+    if "_tam" in low or "tamil" in low:
+        return "ta"
+    if "_tha" in low or "thai" in low:
+        return "th"
+    if "_urd" in low or "urdu" in low:
+        return "ur"
     if "_kor" in low or "korean" in low:
         return "ko"
-    if "cmn-hant" in low:
+    if "_arb" in low or "arabic" in low:
+        return "ar"
+    if "cmn-hant" in low or "chinese (traditional)" in low or "traditional chinese" in low or "繁體" in title:
         return "zh-Hant"
-    if "cmn-hans" in low:
+    if "cmn-hans" in low or "chinese (simplified)" in low or "simplified chinese" in low or "简体" in title:
         return "zh-Hans"
-    if "_afr" in low or "afrikaans" in low:
-        return "af"
-    if "commonwealth" in low or "en-gb" in low:
+    if "_es-419" in low or "_es-es" in low or "spanish" in low or "español" in low:
+        return "es"
+    if "commonwealth" in low or "_en-gb" in low or "en-gb" in low:
         return "en-GB"
+    # Unicode script fallback for raw CSV entries lacking explicit language columns
+    if any("\uac00" <= c <= "\ud7af" for c in title):
+        return "ko"
+    if any("\u3040" <= c <= "\u30ff" for c in title):
+        return "ja"
+    if any("\u4e00" <= c <= "\u9fff" for c in title):
+        return "zh-Hant" if any(c in title for c in ("聖", "經", "約", "從", "進", "卷")) else "zh-Hans"
+    if any("\u0400" <= c <= "\u04ff" for c in title):
+        return "ru"
+    if any("\u0980" <= c <= "\u09ff" for c in title):
+        return "bn"
+    if any("\u0b80" <= c <= "\u0bff" for c in title):
+        return "ta"
+    if any("\u0e00" <= c <= "\u0e7f" for c in title):
+        return "th"
+    if any("\u0900" <= c <= "\u097f" for c in title):
+        return "hi"
+    if any("\u0600" <= c <= "\u06ff" for c in title):
+        return "ur" if any(k in title for k in ("بائبل", "مومنٹم", "مختصر", "ٹ")) else "ar"
+    if any(k in title.casefold() for k in ("la biblia", "el nuevo testamento", "oraciones", "liberación", "devocional", "salmos de", "arraigados")):
+        return "es"
     return "en"
 
 
@@ -132,6 +169,16 @@ _LANG_LABELS_BY_SUFFIX = {
     "_hin": "Hindi",
     "_nld": "Dutch",
     "_swe": "Swedish",
+    "_pol": "Polish",
+    "_ces": "Czech",
+    "_kor": "Korean",
+    "_rus": "Russian",
+    "_ben": "Bengali",
+    "_tam": "Tamil",
+    "_tha": "Thai",
+    "_urd": "Urdu",
+    "_vie": "Vietnamese",
+    "_ibo": "Igbo",
     "_cmn-hant": "Chinese (Traditional)",
     "_cmn-Hant": "Chinese (Traditional)",
     "_cmn-hans": "Chinese (Simplified)",
@@ -147,17 +194,69 @@ _LANG_LABELS_BY_SUFFIX = {
     "_de-de": "German",
     "_it-it": "Italian",
     "_es-es": "Spanish (Spain)",
+    "_es-419": "Spanish (Latin America)",
+}
+
+_LANG_CODE_DEFAULT_LABEL = {
+    "multi": "Multilingual",
+    "en": "English (US)",
+    "en-GB": "English (UK)",
+    "es": "Spanish",
+    "pt-BR": "Portuguese (Brazil)",
+    "pt-PT": "Portuguese (Portugal)",
+    "fr": "French",
+    "de": "German",
+    "it": "Italian",
+    "tl": "Tagalog",
+    "sw": "Swahili",
+    "ar": "Arabic",
+    "af": "Afrikaans",
+    "ja": "Japanese",
+    "hi": "Hindi",
+    "nl": "Dutch",
+    "sv": "Swedish",
+    "pl": "Polish",
+    "cs": "Czech",
+    "ko": "Korean",
+    "ru": "Russian",
+    "bn": "Bengali",
+    "ta": "Tamil",
+    "th": "Thai",
+    "ur": "Urdu",
+    "vi": "Vietnamese",
+    "ig": "Igbo",
+    "zh-Hant": "Chinese (Traditional)",
+    "zh-Hans": "Chinese (Simplified)",
 }
 
 
-def _infer_language_label(key: str, default: str = "English (US)") -> str:
+def _infer_language_label(key: str, default: str = "English (US)", lang_code: str = "") -> str:
     low_key = key.lower()
     for suf, lbl in _LANG_LABELS_BY_SUFFIX.items():
         if key.endswith(suf) or low_key.endswith(suf.lower()):
             return lbl
     if key.startswith("en_us_"):
         return "English (US)"
+    if lang_code and lang_code in _LANG_CODE_DEFAULT_LABEL and lang_code != "en":
+        return _LANG_CODE_DEFAULT_LABEL[lang_code]
     return default
+
+
+def _clean_d2d_title(title: str, key: str = "", lang_code: str = "") -> str:
+    """Remove spurious Berean Standard Bible edition suffixes on non-BSB titles and disambiguate US vs BSB."""
+    cleaned = title.strip()
+    is_bsb_key = key.lower().endswith("_en-bsb")
+    has_spurious_bsb = cleaned.endswith("(Berean Standard Bible ed.)")
+    if has_spurious_bsb and not is_bsb_key:
+        if "Berean Standard Bible" not in cleaned[:-len("(Berean Standard Bible ed.)")]:
+            cleaned = cleaned[:-len("(Berean Standard Bible ed.)")].strip()
+    if key.lower().endswith("_en-us") and "Edition)" not in cleaned and "(US" not in cleaned and "U.S." not in cleaned:
+        cleaned = f"{cleaned} (US Edition)"
+    elif is_bsb_key and "Berean" not in cleaned and "BSB" not in cleaned:
+        cleaned = f"{cleaned} (BSB Edition)"
+    elif lang_code == "en" and not key and "Berean Standard Bible" in title and "(UK" in cleaned:
+        cleaned = cleaned.replace(" (Berean Standard Bible ed.)", "").strip()
+    return cleaned
 
 
 def _allocate_unique_book_id(base_id: str, raw_key: str, used_ids_ci: set[str]) -> str:
@@ -205,14 +304,17 @@ def build_books_catalog() -> list[dict]:
         if url.startswith("https://payhip.com/b/") and row.get("platform_status") == "active_public_listing":
             title = row.get("product_title", "").strip()
             price = float(row["price_usd"]) if row.get("price_usd", "").strip() else 0.0
+            lcode = normalize_lang_code(row.get("language", ""), title)
+            raw_ll = row.get("language", "").replace("(listing)", "").strip()
+            llabel = _LANG_CODE_DEFAULT_LABEL.get(lcode, "English") if (not raw_ll or (raw_ll.casefold() == "english" and lcode != "en")) else raw_ll
             by_url[url] = {
                 "id": f"payhip-{url.rsplit('/', 1)[-1].lower()}",
                 "division": "books",
                 "platform": "Payhip",
                 "title": title,
                 "category": classify_book_category(title),
-                "language": normalize_lang_code(row.get("language", ""), title),
-                "languageLabel": row.get("language", "").replace("(listing)", "").strip() or "English",
+                "language": lcode,
+                "languageLabel": llabel,
                 "priceUsd": price,
                 "format": row.get("format", "Digital download (PDF/EPUB)").strip(),
                 "description": row.get("notes", "").strip(),
@@ -232,14 +334,17 @@ def build_books_catalog() -> list[dict]:
             title = row.get("Product name", "").strip()
             price = float(row["Price per unit (USD)"]) if row.get("Price per unit (USD)", "").strip() else 0.0
             if url not in by_url:
+                lcode = normalize_lang_code(row.get("Language", ""), title)
+                raw_ll = row.get("Language", "").strip()
+                llabel = _LANG_CODE_DEFAULT_LABEL.get(lcode, "English") if (not raw_ll or (raw_ll.casefold() == "english" and lcode != "en")) else raw_ll
                 by_url[url] = {
                     "id": f"payhip-{url.rsplit('/', 1)[-1].lower()}",
                     "division": "books",
                     "platform": "Payhip",
                     "title": title,
                     "category": classify_book_category(title),
-                    "language": normalize_lang_code(row.get("Language", ""), title),
-                    "languageLabel": row.get("Language", "").strip() or "English",
+                    "language": lcode,
+                    "languageLabel": llabel,
                     "priceUsd": price,
                     "format": row.get("Unit sold (what the buyer gets)", "Digital download").strip(),
                     "description": row.get("Description", "").strip(),
@@ -261,6 +366,9 @@ def build_books_catalog() -> list[dict]:
             asin = url.rsplit("/dp/", 1)[-1].split("?")[0]
             title = row.get("Product name", "").strip()
             price = float(row["Price per unit (USD)"]) if row.get("Price per unit (USD)", "").strip() else 4.99
+            lcode = normalize_lang_code(row.get("Language", ""), title)
+            raw_ll = row.get("Language", "").strip()
+            llabel = _LANG_CODE_DEFAULT_LABEL.get(lcode, "English") if (not raw_ll or (raw_ll.casefold() == "english" and lcode != "en")) else raw_ll
             by_url[url] = {
                 "id": f"kdp-{asin.lower()}",
                 "division": "books",
@@ -268,8 +376,8 @@ def build_books_catalog() -> list[dict]:
                 "asin": asin,
                 "title": title,
                 "category": classify_book_category(title),
-                "language": normalize_lang_code(row.get("Language", ""), title),
-                "languageLabel": row.get("Language", "").strip() or "English",
+                "language": lcode,
+                "languageLabel": llabel,
                 "priceUsd": price,
                 "format": "Kindle eBook (Worldwide Amazon Storefronts)",
                 "description": row.get("Description", "").strip(),
@@ -283,20 +391,26 @@ def build_books_catalog() -> list[dict]:
             slug = url_clean.rsplit("/", 1)[-1]
             if not slug or slug.lower() == "create" or "/links/ubl/create" in url_clean:
                 continue
-            title = row.get("Product name", "").strip()
+            title = _clean_d2d_title(row.get("Product name", "").strip())
             price = float(row["Price per unit (USD)"]) if row.get("Price per unit (USD)", "").strip() else 4.99
             if url_clean in by_url:
                 continue
             used_ids_ci = {v["id"].casefold() for v in by_url.values()}
             bid = _allocate_unique_book_id(f"d2d-{slug.lower()}", slug, used_ids_ci)
+            lcode = normalize_lang_code(row.get("Language", ""), title)
+            raw_ll = row.get("Language", "").strip()
+            if not raw_ll or (raw_ll.casefold() == "english" and lcode != "en"):
+                llabel = _LANG_CODE_DEFAULT_LABEL.get(lcode, "English")
+            else:
+                llabel = raw_ll
             by_url[url_clean] = {
                 "id": bid,
                 "division": "books",
                 "platform": "Global Retailers (Apple Books, Kobo, B&N)",
                 "title": title,
                 "category": classify_book_category(title),
-                "language": normalize_lang_code(row.get("Language", ""), title),
-                "languageLabel": row.get("Language", "").strip() or "English",
+                "language": lcode,
+                "languageLabel": llabel,
                 "priceUsd": price,
                 "format": "Wide EPUB via Books2Read (150+ countries)",
                 "description": row.get("Description", "").strip(),
@@ -415,7 +529,7 @@ def build_books_catalog() -> list[dict]:
                 "regions": "global",
             }
 
-    # Merge wide Books2Read UBL releases from d2d_published_ledger.json
+    # Merge and normalize wide Books2Read UBL releases from d2d_published_ledger.json
     used_ids_ci = {v["id"].casefold() for v in by_url.values()}
     if D2D_PUBLISHED_LEDGER.exists():
         dpub = json.loads(D2D_PUBLISHED_LEDGER.read_text(encoding="utf-8"))
@@ -423,20 +537,32 @@ def build_books_catalog() -> list[dict]:
             if not isinstance(rec, dict):
                 continue
             ubl = str(rec.get("ubl") or "").strip().rstrip("/")
-            if not ubl.startswith("https://books2read.com/") or ubl in by_url or "/links/ubl/create" in ubl:
+            if not ubl.startswith("https://books2read.com/") or "/links/ubl/create" in ubl:
                 continue
             raw_slug = ubl.rsplit("/", 1)[-1]
             if not raw_slug or raw_slug.lower() == "create":
                 continue
-            bid = _allocate_unique_book_id(f"d2d-{raw_slug.lower()}", raw_slug, used_ids_ci)
-            title = str(rec.get("title") or key).strip()
+            raw_title = str(rec.get("title") or key).strip()
+            lang_code = normalize_lang_code(key, raw_title)
+            title = _clean_d2d_title(raw_title, key, lang_code)
+            lang_label = _infer_language_label(key, default=_LANG_CODE_DEFAULT_LABEL.get(lang_code, "English (US)"), lang_code=lang_code)
             price_val = rec.get("price_usd", 4.99)
             try:
                 price = float(price_val) if str(price_val).strip() else 4.99
             except ValueError:
                 price = 4.99
-            lang_code = normalize_lang_code(key, title)
-            lang_label = _infer_language_label(key, default="English (BSB)")
+            if ubl in by_url:
+                existing_d2d = by_url[ubl]
+                existing_d2d["title"] = title
+                existing_d2d["category"] = classify_book_category(title)
+                existing_d2d["language"] = lang_code
+                existing_d2d["languageLabel"] = lang_label
+                if not existing_d2d.get("description") or "(Berean Standard Bible ed.)" in existing_d2d.get("description", ""):
+                    existing_d2d["description"] = (
+                        f"{title} — Wide distribution via Books2Read ({rec.get('channels') or 'Apple Books, Kobo, B&N, Libraries'})."
+                    )
+                continue
+            bid = _allocate_unique_book_id(f"d2d-{raw_slug.lower()}", raw_slug, used_ids_ci)
             by_url[ubl] = {
                 "id": bid,
                 "division": "books",
@@ -1401,6 +1527,40 @@ def build_software_catalog() -> list[dict]:
             "status": "live",
             "url": "https://www.npmjs.com/package/@lfaler/all_directories",
             "links": [{"label": "npm Package", "url": "https://www.npmjs.com/package/@lfaler/all_directories", "type": "npm"}],
+        },
+        {
+            "id": "soft-local-keep-mobile",
+            "division": "software",
+            "category": "AI Workspace & Desktop",
+            "title": "Local Keep AI Mobile",
+            "subtitle": "On-Device & Cloud Private AI Assistant for Android",
+            "description": "Mobile companion for Local Keep AI across Android devices on Google Play.",
+            "priceUsd": 0.0,
+            "priceLabel": "Free on Google Play",
+            "platforms": ["Android (Google Play)"],
+            "language": "multi",
+            "status": "live",
+            "playPackage": "com.sageworksai.mobile",
+            "url": "https://play.google.com/store/apps/details?id=com.sageworksai.mobile",
+            "links": [{"label": "Google Play Store", "url": "https://play.google.com/store/apps/details?id=com.sageworksai.mobile", "type": "play"}],
+        },
+        {
+            "id": "gh-lilybellmelody",
+            "division": "software",
+            "category": "Web Platforms & Media",
+            "title": "Lily Bell Melody",
+            "subtitle": "Music, Cinema Reels & Guided Affirmations Web Sanctuary",
+            "description": "Official free-forever web platform for Lily Bell Melody featuring music releases, cinema reels, affirmations, and pop-art galleries.",
+            "priceUsd": 0.0,
+            "priceLabel": "Free · Live Web App & GitHub",
+            "platforms": ["Web / HTML5", "GitHub Pages"],
+            "language": "multi",
+            "status": "live",
+            "url": "https://lilybellmelody.com",
+            "links": [
+                {"label": "Visit LilyBellMelody.com", "url": "https://lilybellmelody.com", "type": "web"},
+                {"label": "GitHub Source", "url": "https://github.com/laynef/lilybellmelody", "type": "github"},
+            ],
         },
     ]
 

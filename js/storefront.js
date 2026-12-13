@@ -17,6 +17,37 @@ import {
 } from "./analytics.js?v=4";
 
 const PAGE_SIZE = 36;
+const PRODUCT_LANG_NAMES = {
+  multi: "Multilingual / Global",
+  en: "English (US / Global)",
+  "en-GB": "English (UK / Commonwealth)",
+  es: "Español (Spanish)",
+  "pt-BR": "Português (Brasil)",
+  "pt-PT": "Português (Portugal)",
+  de: "Deutsch (German)",
+  fr: "Français (French)",
+  it: "Italiano (Italian)",
+  ar: "العربية (Arabic)",
+  ja: "日本語 (Japanese)",
+  ko: "한국어 (Korean)",
+  "zh-Hans": "简体中文 (Chinese Simplified)",
+  "zh-Hant": "繁體中文 (Chinese Traditional)",
+  hi: "हिन्दी (Hindi)",
+  bn: "বাংলা (Bengali)",
+  ta: "தமிழ் (Tamil)",
+  th: "ไทย (Thai)",
+  ur: "اردو (Urdu)",
+  vi: "Tiếng Việt (Vietnamese)",
+  ru: "Русский (Russian)",
+  pl: "Polski (Polish)",
+  cs: "Čeština (Czech)",
+  nl: "Nederlands (Dutch)",
+  sv: "Svenska (Swedish)",
+  tl: "Tagalog",
+  sw: "Kiswahili",
+  af: "Afrikaans",
+  ig: "Igbo",
+};
 const LIVE_CACHE_KEY = "mot_live_feed_v3";
 try {
   localStorage.removeItem("mot_live_feed_v1");
@@ -497,23 +528,18 @@ export async function initStorefront(rootPrefix = "") {
       allOpt.value = "";
       allOpt.textContent = t(state.locale.lang, "languageFilterAll");
       prodLangSelect.append(allOpt);
-      const langs = new Map([
-        ["multi", "Multilingual / Global"],
-        ["en", "English"],
-        ["en-GB", "English (Commonwealth)"],
-        ["es", "Español"],
-        ["pt-BR", "Português (Brasil)"],
-        ["de", "Deutsch"],
-        ["fr", "Français"],
-        ["it", "Italiano"],
-        ["ar", "العربية (Arabic)"],
-        ["tl", "Tagalog"],
-        ["sw", "Kiswahili"],
-      ]);
-      for (const [val, label] of langs) {
+      const presentLangs = [...new Set(items.map((x) => x.language || "multi"))];
+      const priorityOrder = ["multi", "en", "en-GB", "es", "pt-BR", "pt-PT", "fr", "de", "it", "ar", "zh-Hans", "zh-Hant", "ja", "ko"];
+      presentLangs.sort((a, b) => {
+        const ia = priorityOrder.indexOf(a);
+        const ib = priorityOrder.indexOf(b);
+        if (ia !== -1 || ib !== -1) return (ia === -1 ? 999 : ia) - (ib === -1 ? 999 : ib);
+        return (PRODUCT_LANG_NAMES[a] || a).localeCompare(PRODUCT_LANG_NAMES[b] || b);
+      });
+      for (const val of presentLangs) {
         const opt = document.createElement("option");
         opt.value = val;
-        opt.textContent = label;
+        opt.textContent = PRODUCT_LANG_NAMES[val] || val;
         if (val === current) opt.selected = true;
         prodLangSelect.append(opt);
       }
@@ -1296,14 +1322,40 @@ export async function initStorefront(rootPrefix = "") {
   });
 
   const urlParams = new URLSearchParams(window.location.search);
+  const initDiv = urlParams.get("div") || urlParams.get("division");
+  if (initDiv && ["all", "software", "books", "prints"].includes(initDiv)) {
+    const targetTab = tabs.find((tb) => tb.dataset.division === initDiv);
+    if (targetTab) {
+      for (const tb of tabs) {
+        const active = tb === targetTab;
+        tb.setAttribute("aria-selected", String(active));
+        tb.tabIndex = active ? 0 : -1;
+      }
+      state.division = initDiv;
+    }
+  }
   const initQuery = urlParams.get("q");
   if (initQuery) {
     state.query = initQuery;
     if (searchInput) searchInput.value = initQuery;
   }
+  const initLang = urlParams.get("lang");
+  if (initLang) {
+    state.prodLang = initLang;
+  }
+  const initMat = urlParams.get("mat") || urlParams.get("material");
+  if (initMat && ["all", "white_pla", "black_pla", "pa612_cf"].includes(initMat)) {
+    state.materialFilter = initMat;
+    for (const c of matChips) {
+      c.setAttribute("aria-pressed", String(c.dataset.material === initMat));
+    }
+  }
   const initGift = urlParams.get("gift");
   if (initGift && giftChips.some((c) => c.dataset.gift === initGift)) {
-    setGiftFilter(initGift);
+    state.giftFilter = initGift;
+    for (const c of giftChips) {
+      c.setAttribute("aria-pressed", String(c.dataset.gift === initGift));
+    }
   }
 
   initGlobalLinkTracking((anchor) => {
