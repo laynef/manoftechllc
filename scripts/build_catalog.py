@@ -753,6 +753,7 @@ def build_books_catalog() -> list[dict]:
         "ggkxw": "payhip-gvsas",
         "gissbg": "payhip-e4ux7",
         "apsjiq": "payhip-bgsih",
+        "exzkh": "payhip-xpepx",
     }
     payhip_id_by_norm_title = {
         re.sub(r"[^a-z0-9]+", " ", re.sub(r"\(.*?\)", "", str(v.get("title") or "")).casefold()).strip(): v["id"]
