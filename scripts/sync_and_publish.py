@@ -103,6 +103,37 @@ def _is_dataless(p: Path) -> bool:
         return False
 
 
+def _ensure_materialized_dirs(rel_dirs: tuple[str, ...] = ("assets", "scripts", "js", "css")) -> None:
+    """Restore any iCloud-evicted clean tracked files locally from git object store before builds read them."""
+    for d in rel_dirs:
+        base = ROOT / d
+        if not base.exists():
+            continue
+        for p in base.rglob("*"):
+            if p.is_file() and _is_dataless(p):
+                rel = p.relative_to(ROOT).as_posix()
+                dirty = subprocess.run(
+                    [GIT_BIN, "--no-optional-locks", "status", "--porcelain", "--", rel],
+                    cwd=ROOT,
+                    env=_clean_env(),
+                    text=True,
+                    capture_output=True,
+                    check=False,
+                ).stdout.strip()
+                head_blob = None if dirty else subprocess.run(
+                    [GIT_BIN, "show", f"HEAD:{rel}"],
+                    cwd=ROOT,
+                    env=_clean_env(),
+                    capture_output=True,
+                    check=False,
+                )
+                if head_blob is not None and head_blob.returncode == 0 and head_blob.stdout:
+                    p.unlink(missing_ok=True)
+                    p.write_bytes(head_blob.stdout)
+                else:
+                    subprocess.run(["brctl", "download", str(p)], check=False)
+
+
 def _collect_stageable_files(paths: list[str]) -> list[str]:
     """Return non-dataless changed or untracked relative file paths under the requested scopes."""
     proc = run(["git", "status", "--porcelain", "-z", "-uall", "--", *paths], check=False)
@@ -174,6 +205,7 @@ def main() -> int:
         print(pull.stdout, pull.stderr, file=sys.stderr)
         _recover_unmerged_index()
 
+    _ensure_materialized_dirs()
     run([sys.executable, str(SCRIPTS / "build_catalog.py")])
     run([sys.executable, str(SCRIPTS / "sync_live_catalog.py")])
 
