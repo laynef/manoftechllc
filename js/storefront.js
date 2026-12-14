@@ -51,6 +51,7 @@ const PRODUCT_LANG_NAMES = {
   el: "Ελληνικά (Greek)",
   fa: "فارسی (Persian)",
   ha: "Hausa",
+  haw: "ʻŌlelo Hawaiʻi (Hawaiian)",
   he: "עברית (Hebrew)",
   hu: "Magyar (Hungarian)",
   id: "Bahasa Indonesia",

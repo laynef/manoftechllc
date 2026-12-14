@@ -218,10 +218,17 @@ def _resolve_direct_release_lang(key: str, title: str, explicit: str = "") -> tu
         return "ak", "Akan (Asante Twi)"
     if "afrikaans" in title.casefold():
         return "af", "Afrikaans"
+    if "amharic" in title.casefold() or "አማርኛ" in title:
+        return "am", "Amharic"
     if "arabic" in title.casefold():
         return "ar", "Arabic"
     if "spanish" in title.casefold() or "español" in title.casefold():
         return "es", "Spanish (Latin America)"
+    t_low = title.casefold()
+    for _, (bcp, lbl) in _PSALTER_LANG_SPECS.items():
+        base_lbl = lbl.split("(", 1)[0].strip().casefold()
+        if lbl.casefold() in t_low or (len(base_lbl) >= 4 and re.search(rf"\b{re.escape(base_lbl)}\b", t_low)):
+            return bcp, lbl
     return normalize_lang_code(key or explicit, title), (explicit or "English (US)")
 
 
@@ -840,6 +847,10 @@ def build_books_catalog() -> list[dict]:
         "Everand": ("Everand (Scribd)", "everand"),
         "Kobo": ("Kobo eBook Store", "kobo"),
         "Barnes & Noble": ("Barnes & Noble NOOK", "barnes-noble"),
+        "Angus & Robertson": ("Angus & Robertson", "angus-robertson"),
+        "Fable": ("Fable Store", "fable"),
+        "Thalia": ("Thalia / Tolino", "thalia"),
+        "Vivlio": ("Vivlio eBook Store", "vivlio"),
     }
 
     def _append_b2r_direct_stores(ubl_url: str, target_links: list[dict], seen_u: set[str]) -> None:
@@ -1361,9 +1372,9 @@ def build_software_catalog() -> list[dict]:
             "platforms": ["VS Code"],
             "language": "multi",
             "status": "live",
-            "url": "https://marketplace.visualstudio.com/items?itemName=LocalKeepAI.local-keep-ai",
+            "url": "https://open-vsx.org/extension/localkeepai/local-keep-ai",
             "links": [
-                {"label": "VS Code Marketplace", "url": "https://marketplace.visualstudio.com/items?itemName=LocalKeepAI.local-keep-ai", "type": "marketplace"},
+                {"label": "Open VSX", "url": "https://open-vsx.org/extension/localkeepai/local-keep-ai", "type": "marketplace"},
                 {"label": "GitHub Source", "url": "https://github.com/laynef/localkeep-vscode", "type": "github"},
             ],
         },

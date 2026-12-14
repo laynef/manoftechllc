@@ -1347,6 +1347,25 @@ def build_all_book_galleries(books: list[dict]) -> dict[str, list[str]]:
         "payhip-e4ux7", "gumroad-fsvjca", "payhip-oa12s",
     }
     dynamic_music_map: dict[str, tuple[str, str, str, list[int]]] = {}
+    def _register_dynamic_music(mbid: str, music_key: str) -> None:
+        if "DIRECT_MUSIC_" not in music_key:
+            return
+        suffix = music_key.split("DIRECT_MUSIC_", 1)[-1]
+        parts = suffix.split("_", 1)
+        if len(parts) != 2:
+            return
+        lang_part, vol_part = parts
+        if vol_part.startswith("1567"):
+            vol_id = "1567"
+            zip_name = f"Sacred_Music_{lang_part}_1567_WHOLE_BOOK_OF_PSALMS.zip"
+            pages = [3]
+        else:
+            vol_id = vol_part
+            zip_name = f"Sacred_Music_{lang_part}_{vol_part}.zip"
+            pages = [10]
+        dynamic_music_map[mbid] = (lang_part, vol_id, zip_name, pages)
+        music_ids.add(mbid)
+
     payhip_live_path = WD_OUTPUT / "payhip_live_ledger.json"
     if payhip_live_path.exists():
         plive = json.loads(payhip_live_path.read_text())
@@ -1357,22 +1376,27 @@ def build_all_book_galleries(books: list[dict]) -> dict[str, list[str]]:
             if not url.startswith("https://payhip.com/b/"):
                 continue
             slug = url.rsplit("/", 1)[-1].casefold()
-            mbid = f"payhip-{slug}"
-            suffix = k.split("DIRECT_MUSIC_", 1)[-1]
-            parts = suffix.split("_", 1)
-            if len(parts) != 2:
+            _register_dynamic_music(f"payhip-{slug}", k)
+
+    wide_staged_path = WD_OUTPUT / "wide_staged_ledger.json"
+    gumroad_live_path = WD_OUTPUT / "gumroad_live_ledger.json"
+    if gumroad_live_path.exists():
+        gid_by_staged_id: dict[str, str] = {}
+        if wide_staged_path.exists():
+            ws = json.loads(wide_staged_path.read_text())
+            for wk, wv in ws.items():
+                if isinstance(wv, dict) and wk.startswith("gumroad|DIRECT_MUSIC_"):
+                    wurl = str(wv.get("url") or "")
+                    if "/products/" in wurl:
+                        gs = wurl.split("/products/", 1)[-1].split("/", 1)[0].casefold()
+                        gid_by_staged_id[gs] = wk
+        glive = json.loads(gumroad_live_path.read_text())
+        for gk, gv in glive.items():
+            if not isinstance(gv, dict) or gv.get("status") != "published":
                 continue
-            lang_part, vol_part = parts
-            if vol_part.startswith("1567"):
-                vol_id = "1567"
-                zip_name = f"Sacred_Music_{lang_part}_1567_WHOLE_BOOK_OF_PSALMS.zip"
-                pages = [3]
-            else:
-                vol_id = vol_part
-                zip_name = f"Sacred_Music_{lang_part}_{vol_part}.zip"
-                pages = [10]
-            dynamic_music_map[mbid] = (lang_part, vol_id, zip_name, pages)
-            music_ids.add(mbid)
+            gid = str(gv.get("id") or gk or "").strip().casefold()
+            if gid in gid_by_staged_id:
+                _register_dynamic_music(f"gumroad-{gid}", gid_by_staged_id[gid])
 
     def _commercial_book_slides(item: dict, existing: list[str], *, is_music: bool) -> list[str]:
         bid = item["id"]
