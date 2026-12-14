@@ -21,6 +21,14 @@ jobs:
         with:
           fetch-depth: 1
 
+      - name: Set up Python & Pillow
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install image generator dependency
+        run: python3 -m pip install --quiet pillow
+
       - name: Sync live public product sources
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -33,8 +41,9 @@ jobs:
           if [ -n "$(git status --porcelain)" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add data/catalog.json data/links.json index.html 404.html p/ go/ markets/ markets.html support/ support.html privacy/ privacy.html terms/ terms.html refunds/ refunds.html sitemap.xml robots.txt
-            git commit -m "chore: sync live product catalog"
+            git add -A -- data/catalog.json data/links.json assets/ index.html 404.html p/ go/ markets/ markets.html support/ support.html privacy/ privacy.html terms/ terms.html refunds/ refunds.html sitemap.xml merchant-feed.xml robots.txt llms.txt site.webmanifest
+            git commit -m "chore: sync live product catalog" || exit 0
+            git pull --rebase --autostash origin main
             git push
           else
             echo "Catalog already up to date."
