@@ -74,14 +74,20 @@ def fetch_json(url: str, headers: dict[str, str] | None = None) -> dict | list |
     req_headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
     if headers:
         req_headers.update(headers)
-    req = urllib.request.Request(url, headers=req_headers)
-    try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            if resp.status != 200:
-                return None
-            return json.loads(resp.read().decode("utf-8"))
-    except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, json.JSONDecodeError):
-        return None
+    for attempt in range(2):
+        req = urllib.request.Request(url, headers=req_headers)
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                if resp.status != 200:
+                    return None
+                return json.loads(resp.read().decode("utf-8"))
+        except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, json.JSONDecodeError):
+            if attempt == 0:
+                import time  # noqa: PLC0415
+                time.sleep(0.5)
+                continue
+            return None
+    return None
 
 
 def url_is_live(url: str) -> bool:
@@ -152,9 +158,6 @@ def sync_localkeep_live(software: list[dict]) -> None:
                 links.insert(1, {"label": "Apple App Store", "url": app_url, "type": "appstore"})
             if "Apple App Store" not in platforms:
                 platforms.append("Apple App Store")
-        else:
-            item["links"] = [x for x in links if x.get("type") != "appstore"]
-            item["platforms"] = [p for p in platforms if p != "Apple App Store"]
 
 
 def sync_pending_play_apps(software: list[dict]) -> None:

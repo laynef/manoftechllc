@@ -1265,16 +1265,17 @@ def build_software_catalog() -> list[dict]:
                 "Premium ($99.99/mo)",
                 "Ultra ($199.99/mo)",
             ],
-            "platforms": ["Web", "Windows (Microsoft Store)", "macOS / Linux / Windows (GitHub Releases)", "Python CLI (PyPI)"],
+            "platforms": ["Web", "Apple App Store", "Windows (Microsoft Store)", "macOS / Linux / Windows (GitHub Releases)", "Python CLI (PyPI)"],
             "language": "multi",
             "languagesCount": 42,
             "status": "live",
             "url": "https://localkeep.ai",
             "links": [
                 {"label": "Open Web App", "url": "https://localkeep.ai", "type": "web"},
+                {"label": "Apple App Store", "url": "https://apps.apple.com/us/app/local-keep-ai/id6766969757?uo=4", "type": "appstore"},
                 {"label": "Microsoft Store", "url": "https://apps.microsoft.com/detail/9nqwj9qjh409", "type": "msstore"},
-                {"label": "Desktop Binaries (desktop-v1.28.52)", "url": "https://github.com/laynef/sage-desktop-releases/releases/tag/desktop-v1.28.52", "type": "github"},
-                {"label": "CLI on PyPI", "url": "https://pypi.org/project/local-keep-ai-cli/", "type": "pypi"},
+                {"label": "Desktop Binaries (desktop-v1.28.57)", "url": "https://github.com/laynef/sage-desktop-releases/releases/tag/desktop-v1.28.57", "type": "github"},
+                {"label": "CLI on PyPI (v1.28.57)", "url": "https://pypi.org/project/local-keep-ai-cli/", "type": "pypi"},
             ],
         },
         {
@@ -1810,11 +1811,65 @@ def _collect_ai_scene_targets(software: list[dict], books: list[dict]) -> list[d
     return targets
 
 
+def _preserve_live_software_state(software: list[dict]) -> list[dict]:
+    """Preserve previously live-synced versions, store links, and dynamic software entries across offline rebuilds."""
+    prior_file = DATA_DIR / "catalog.json"
+    if not prior_file.exists():
+        return software
+    try:
+        prior_sw = json.loads(prior_file.read_text(encoding="utf-8")).get("software", [])
+    except Exception:
+        return software
+    if not isinstance(prior_sw, list):
+        return software
+
+    by_id = {x["id"]: x for x in software if isinstance(x, dict) and x.get("id")}
+    for prev in prior_sw:
+        if not isinstance(prev, dict) or not prev.get("id"):
+            continue
+        pid = prev["id"]
+        cur = by_id.get(pid)
+        if cur is None:
+            gal = [g for g in (prev.get("gallery") or []) if g and (ROOT / g).exists()]
+            if len(gal) >= 5:
+                software.append(prev)
+                by_id[pid] = prev
+            continue
+
+        prev_price = str(prev.get("priceLabel") or "")
+        cur_price = str(cur.get("priceLabel") or "")
+        if re.search(r"v\d+\.\d+", prev_price) and not re.search(r"v\d+\.\d+", cur_price):
+            cur["priceLabel"] = prev_price
+
+        cur_links = cur.setdefault("links", [])
+        cur_by_type = {str(l.get("type") or ""): l for l in cur_links if isinstance(l, dict)}
+        for plnk in prev.get("links") or []:
+            if not isinstance(plnk, dict):
+                continue
+            pt = str(plnk.get("type") or "")
+            plbl = str(plnk.get("label") or "")
+            if pt == "appstore" and "appstore" not in cur_by_type:
+                cur_links.insert(1 if cur_links else 0, dict(plnk))
+                cur_by_type["appstore"] = plnk
+            elif pt in ("github", "pypi") and pt in cur_by_type and re.search(r"\(desktop-v|\(v\d+", plbl):
+                clbl = str(cur_by_type[pt].get("label") or "")
+                if not re.search(r"\(desktop-v|\(v\d+", clbl):
+                    cur_by_type[pt]["label"] = plbl
+                    if plnk.get("url"):
+                        cur_by_type[pt]["url"] = plnk["url"]
+
+        cur_plats = cur.setdefault("platforms", [])
+        for plat in prev.get("platforms") or []:
+            if plat == "Apple App Store" and plat not in cur_plats:
+                cur_plats.append(plat)
+    return software
+
+
 def main() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     studio_map = convert_images()
 
-    software = build_software_catalog()
+    software = _preserve_live_software_state(build_software_catalog())
     books = build_books_catalog()
     local_ai_studio.ensure_ai_scenes(_collect_ai_scene_targets(software, books))
 

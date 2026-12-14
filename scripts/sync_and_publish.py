@@ -56,6 +56,16 @@ def run(cmd: list[str], check: bool = True) -> subprocess.CompletedProcess[str]:
             _clear_stale_git_lock(max_age_sec=60)
             time.sleep(1.5 * attempt)
             continue
+        if (
+            is_git
+            and sub == "push"
+            and any(k in err_text.lower() for k in ("timeout", "unable to access", "connection", "ssl", "non-fast-forward"))
+            and attempt < attempts
+        ):
+            if "non-fast-forward" in err_text.lower():
+                subprocess.run([GIT_BIN, "pull", "--rebase", "origin", "main"], cwd=ROOT, env=_clean_env(), check=False)
+            time.sleep(2.5 * attempt)
+            continue
         break
 
     assert proc is not None
