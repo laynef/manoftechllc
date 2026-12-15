@@ -5,9 +5,9 @@
 Man Of Tech LLC sells ForgeLayer Studio 3D-printed hardware, Local Keep AI software & IDE plugins, and Christian books, Bibles, and sacred music libraries with permanent catalog routing and checkout links.
 
 ## Catalog Overview
-- Total verified products: 1352
+- Total verified products: 1355
 - Software, AI & IDE Plugins: 29
-- Books, Bibles, Music Albums & Visual Libraries: 231
+- Books, Bibles, Music Albums & Visual Libraries: 234
 - ForgeLayer Studio 3D Printed Hardware & STL Vaults: 1092 (63 bundles)
 - Seasonal Promotion: Code `XMAS20` (20% off) + Free Standard US Shipping on every physical US order (plus optional $9.95 2-3 Day Rush); year-round 15% off with `SAVE15` / `NEWYEAR15`.
 
