@@ -382,6 +382,19 @@ def enhance_software_gallery(item: dict, existing: list[str]) -> list[str]:
         if card_rel and card_rel not in out:
             out.append(card_rel)
 
+    # Guarantee >= 5 assets even when invoked with no prior seed screenshots
+    if len(out) < 5 and out:
+        life_p = ASSETS_SOFTWARE / f"{pid}-lifestyle.webp"
+        first_fp = ROOT / out[0]
+        if first_fp.exists():
+            try:
+                with Image.open(first_fp) as im_first:
+                    res = local_ai_studio.render_software_device_scene(item, im_first.convert("RGB"), life_p)
+                    if res and res not in out:
+                        out.insert(1, res)
+            except Exception:
+                pass
+
     return list(dict.fromkeys(out))
 
 

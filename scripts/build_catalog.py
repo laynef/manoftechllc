@@ -1769,7 +1769,9 @@ def attach_software_galleries(software: list[dict], sw_galleries: dict[str, list
             cmd, feats = pkg_commands[s["id"]]
             gallery = media_builder.build_package_gallery(s["id"], s["title"], s.get("subtitle", ""), s.get("url", ""), cmd, feats)
         else:
-            gallery = media_builder.enhance_software_gallery(s, list(fallback))
+            existing_gal = [g for g in (s.get("gallery") or []) if g and (ROOT / g).exists()]
+            seed_gal = existing_gal if existing_gal else list(fallback)
+            gallery = media_builder.enhance_software_gallery(s, seed_gal)
         s["gallery"] = gallery
         s["image"] = gallery[0]
     return fallback
