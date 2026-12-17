@@ -639,7 +639,11 @@ def build_books_catalog() -> list[dict]:
 
     # Merge published_active single-book/album releases from payhip_published_ledger.json
     if PAYHIP_PUBLISHED_LEDGER.exists():
-        ppub = json.loads(PAYHIP_PUBLISHED_LEDGER.read_text(encoding="utf-8"))
+        try:
+            raw_ppub = PAYHIP_PUBLISHED_LEDGER.read_text(encoding="utf-8")
+            ppub = json.loads(raw_ppub) if raw_ppub.strip() else {}
+        except (OSError, json.JSONDecodeError):
+            ppub = {}
         for key, rec in ppub.items():
             if not isinstance(rec, dict) or key.startswith("payhip|"):
                 continue

@@ -1325,8 +1325,18 @@ def _map_item_to_kdp_key(item: dict, pub_url_to_key: dict[str, str]) -> str | No
 def build_all_book_galleries(books: list[dict]) -> dict[str, list[str]]:
     """Build unique per-product WebP galleries for every book, album, and vault item."""
     ASSETS_BOOKS.mkdir(parents=True, exist_ok=True)
+    def _safe_load_dict(fp):
+        if not fp.exists():
+            return {}
+        try:
+            raw = fp.read_text(encoding="utf-8")
+            val = json.loads(raw) if raw.strip() else {}
+            return val if isinstance(val, dict) else {}
+        except (OSError, json.JSONDecodeError):
+            return {}
+
     pub_path = WD_OUTPUT / "payhip_published_ledger.json"
-    pub_data = json.loads(pub_path.read_text()) if pub_path.exists() else {}
+    pub_data = _safe_load_dict(pub_path)
     pub_url_to_key: dict[str, str] = {}
     for k, v in pub_data.items():
         if isinstance(v, dict) and v.get("url") and not k.startswith("payhip|"):
@@ -1334,7 +1344,7 @@ def build_all_book_galleries(books: list[dict]) -> dict[str, list[str]]:
             pub_url_to_key[u] = k
     d2d_path = WD_OUTPUT / "d2d_published_ledger.json"
     if d2d_path.exists():
-        d2d_data = json.loads(d2d_path.read_text())
+        d2d_data = _safe_load_dict(d2d_path)
         for k, v in d2d_data.items():
             if isinstance(v, dict) and v.get("ubl"):
                 u = str(v["ubl"]).strip().rstrip("/")
@@ -1474,19 +1484,30 @@ def build_all_book_galleries(books: list[dict]) -> dict[str, list[str]]:
     def _build_one(item: dict) -> tuple[str, list[str]]:
         bid = item["id"]
         is_music = bid in music_ids
-        if is_music:
-            gal = _build_music_album_gallery(item, dynamic_music_map)
-        elif bid in {
-            "payhip-qicz7", "payhip-9h3ch", "payhip-kbrg6", "payhip-bwprs", "payhip-zpmh7",
-            "payhip-twmu7", "payhip-uaqcx", "payhip-1bx0v", "payhip-wizte", "kdp-b0htknn4bf",
-            "payhip-8ucof", "payhip-un8mc", "payhip-5lysd", "payhip-fdvkw", "payhip-axhcg",
-            "payhip-p4t20", "payhip-bspnj", "payhip-bgsih", "payhip-vxsap",
-            "gumroad-hkqah", "gumroad-jbebb", "gumroad-njrvkc", "gumroad-xrrylu", "gumroad-gbopo",
-        }:
-            gal = _build_special_book_gallery(item)
-        else:
-            pub_key = _map_item_to_kdp_key(item, pub_url_to_key)
-            gal = _build_kdp_book_gallery(item, pub_key) if pub_key else []
+        existing_webps = sorted(
+            f"/assets/books/{p.name}"
+            for p in ASSETS_BOOKS.glob(f"{bid}-[0-9][0-9]-*.webp")
+            if p.is_file() and p.stat().st_size >= 256
+        )
+        if len(existing_webps) >= 5:
+            return bid, existing_webps
+
+        try:
+            if is_music:
+                gal = _build_music_album_gallery(item, dynamic_music_map)
+            elif bid in {
+                "payhip-qicz7", "payhip-9h3ch", "payhip-kbrg6", "payhip-bwprs", "payhip-zpmh7",
+                "payhip-twmu7", "payhip-uaqcx", "payhip-1bx0v", "payhip-wizte", "kdp-b0htknn4bf",
+                "payhip-8ucof", "payhip-un8mc", "payhip-5lysd", "payhip-fdvkw", "payhip-axhcg",
+                "payhip-p4t20", "payhip-bspnj", "payhip-bgsih", "payhip-vxsap",
+                "gumroad-hkqah", "gumroad-jbebb", "gumroad-njrvkc", "gumroad-xrrylu", "gumroad-gbopo",
+            }:
+                gal = _build_special_book_gallery(item)
+            else:
+                pub_key = _map_item_to_kdp_key(item, pub_url_to_key)
+                gal = _build_kdp_book_gallery(item, pub_key) if pub_key else []
+        except Exception:
+            gal = list(existing_webps)
 
         # Ensure every book/album/vault has >= 5 commercial Amazon A+ & realistic lifestyle assets
         gal = _commercial_book_slides(item, gal, is_music=is_music)
