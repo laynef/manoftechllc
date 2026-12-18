@@ -18,19 +18,50 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
 CATALOG_REL = "data/catalog.json"
 LINKS_REL = "data/links.json"
+REMOTE_URL = "https://github.com/laynef/manoftechllc.git"
+SYNC_GIT_DIR = Path.home() / ".manoftechllc-sync" / "repo.git"
 GIT_BIN = "/usr/bin/git" if Path("/usr/bin/git").exists() else "git"
 LOCK_FILE = Path("/tmp/manoftechllc-catalog-sync.lock")
 
 
-def _clean_env() -> dict[str, str]:
+def _clean_env(*, for_git: bool = False) -> dict[str, str]:
     env = dict(os.environ)
     env["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/opt/homebrew/bin"
     if Path("/etc/ssl/cert.pem").exists():
         env.setdefault("GIT_SSL_CAINFO", "/etc/ssl/cert.pem")
+    if for_git:
+        # Keep git index, refs, and packfiles outside iCloud Drive so Desktop eviction never corrupts pack/mmap state.
+        env["GIT_DIR"] = str(SYNC_GIT_DIR)
+        env["GIT_WORK_TREE"] = str(ROOT)
     return env
 
 
-READONLY_GIT_CMDS = {"status", "diff", "show", "ls-files", "log"}
+READONLY_GIT_CMDS = {"status", "diff", "show", "ls-files", "ls-tree", "log", "rev-parse", "rev-list"}
+
+
+def _ensure_sync_git_dir() -> None:
+    """Initialize and maintain the non-iCloud git metadata store paired with ROOT."""
+    env = _clean_env()
+    if not (SYNC_GIT_DIR / "HEAD").exists() or not (SYNC_GIT_DIR / "objects").is_dir():
+        if SYNC_GIT_DIR.exists():
+            import shutil
+
+            shutil.rmtree(SYNC_GIT_DIR, ignore_errors=True)
+        SYNC_GIT_DIR.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(
+            [GIT_BIN, "clone", "--bare", "--depth=1", REMOTE_URL, str(SYNC_GIT_DIR)],
+            env=env,
+            check=True,
+        )
+        subprocess.run([GIT_BIN, f"--git-dir={SYNC_GIT_DIR}", "symbolic-ref", "HEAD", "refs/heads/main"], env=env, check=False)
+        subprocess.run([GIT_BIN, f"--git-dir={SYNC_GIT_DIR}", "read-tree", "HEAD"], env=env, check=False)
+    subprocess.run([GIT_BIN, f"--git-dir={SYNC_GIT_DIR}", "config", "core.bare", "false"], env=env, check=False)
+    subprocess.run([GIT_BIN, f"--git-dir={SYNC_GIT_DIR}", "config", "core.worktree", str(ROOT)], env=env, check=False)
+    subprocess.run(
+        [GIT_BIN, f"--git-dir={SYNC_GIT_DIR}", "config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main"],
+        env=env,
+        check=False,
+    )
 
 
 def run(cmd: list[str], check: bool = True) -> subprocess.CompletedProcess[str]:
@@ -43,12 +74,14 @@ def run(cmd: list[str], check: bool = True) -> subprocess.CompletedProcess[str]:
             else [GIT_BIN, *cmd[1:]]
         )
     else:
+        sub = ""
         norm_cmd = cmd
 
     attempts = 5 if is_git else 1
     proc: subprocess.CompletedProcess[str] | None = None
+    cmd_env = _clean_env(for_git=is_git)
     for attempt in range(1, attempts + 1):
-        proc = subprocess.run(norm_cmd, cwd=ROOT, env=_clean_env(), text=True, capture_output=True, check=False)
+        proc = subprocess.run(norm_cmd, cwd=ROOT, env=cmd_env, text=True, capture_output=True, check=False)
         if proc.returncode == 0:
             return proc
         err_text = f"{proc.stdout or ''}\n{proc.stderr or ''}"
@@ -63,7 +96,8 @@ def run(cmd: list[str], check: bool = True) -> subprocess.CompletedProcess[str]:
             and attempt < attempts
         ):
             if "non-fast-forward" in err_text.lower():
-                subprocess.run([GIT_BIN, "pull", "--rebase", "origin", "main"], cwd=ROOT, env=_clean_env(), check=False)
+                subprocess.run([GIT_BIN, "fetch", "--depth=2", "origin", "main"], cwd=ROOT, env=cmd_env, check=False)
+                subprocess.run([GIT_BIN, "reset", "--soft", "FETCH_HEAD"], cwd=ROOT, env=cmd_env, check=False)
             time.sleep(2.5 * attempt)
             continue
         break
@@ -103,40 +137,93 @@ def _is_dataless(p: Path) -> bool:
         return False
 
 
-def _ensure_materialized_dirs(rel_dirs: tuple[str, ...] = ("assets", "scripts", "js", "css")) -> None:
-    """Restore any iCloud-evicted clean tracked files locally from git object store before builds read them."""
+def _dataless_worktree_rels(scopes: list[str] | tuple[str, ...]) -> list[str]:
+    """Scan scopes with os.lstat only so iCloud-evicted files can be excluded from git status/add without triggering mmap."""
+    out: list[str] = []
+    seen: set[str] = set()
+    for s in scopes:
+        if "*" in s or "?" in s:
+            for p in ROOT.glob(s):
+                if p.is_file() and _is_dataless(p):
+                    rel = p.relative_to(ROOT).as_posix()
+                    if rel not in seen:
+                        seen.add(rel)
+                        out.append(rel)
+            continue
+        target = ROOT / s
+        if target.is_file():
+            if _is_dataless(target) and s not in seen:
+                seen.add(s)
+                out.append(s)
+            continue
+        if target.is_dir():
+            for dirpath, dirnames, filenames in os.walk(target):
+                dirnames[:] = [d for d in dirnames if d not in (".git", "node_modules", "__pycache__")]
+                base = Path(dirpath)
+                for fn in filenames:
+                    fp = base / fn
+                    if _is_dataless(fp):
+                        rel = fp.relative_to(ROOT).as_posix()
+                        if rel not in seen:
+                            seen.add(rel)
+                            out.append(rel)
+    return out
+
+
+def _status_pathspecs(scopes: list[str]) -> list[str]:
+    """Append :(exclude)<rel> pathspecs for any iCloud-evicted file so git never hits EDEADLK/SIGBUS."""
+    dl = _dataless_worktree_rels(scopes)
+    return [*scopes, *(f":(exclude){rel}" for rel in dl)]
+
+
+def _ensure_materialized_dirs(rel_dirs: tuple[str, ...] = ("assets", "scripts", "js", "css", "data")) -> None:
+    """Restore iCloud-evicted clean tracked files from the non-iCloud git object store before builds/git read them."""
+    head_sizes: dict[str, int] = {}
+    tree_proc = run(["git", "ls-tree", "-r", "-l", "HEAD", "--", *rel_dirs], check=False)
+    if tree_proc.returncode == 0:
+        for line in tree_proc.stdout.splitlines():
+            if "\t" not in line:
+                continue
+            meta, rel = line.split("\t", 1)
+            parts = meta.split()
+            if len(parts) >= 4 and parts[3].isdigit():
+                head_sizes[rel] = int(parts[3])
+
+    git_env = _clean_env(for_git=True)
     for d in rel_dirs:
         base = ROOT / d
         if not base.exists():
             continue
-        for p in base.rglob("*"):
-            if p.is_file() and _is_dataless(p):
+        for dirpath, dirnames, filenames in os.walk(base):
+            dirnames[:] = [dn for dn in dirnames if dn not in ("__pycache__", "node_modules")]
+            dp = Path(dirpath)
+            for fn in filenames:
+                p = dp / fn
+                if not _is_dataless(p):
+                    continue
+                try:
+                    st_size = os.lstat(p).st_size
+                except OSError:
+                    continue
                 rel = p.relative_to(ROOT).as_posix()
-                dirty = subprocess.run(
-                    [GIT_BIN, "--no-optional-locks", "status", "--porcelain", "--", rel],
-                    cwd=ROOT,
-                    env=_clean_env(),
-                    text=True,
-                    capture_output=True,
-                    check=False,
-                ).stdout.strip()
-                head_blob = None if dirty else subprocess.run(
-                    [GIT_BIN, "show", f"HEAD:{rel}"],
-                    cwd=ROOT,
-                    env=_clean_env(),
-                    capture_output=True,
-                    check=False,
-                )
-                if head_blob is not None and head_blob.returncode == 0 and head_blob.stdout:
-                    p.unlink(missing_ok=True)
-                    p.write_bytes(head_blob.stdout)
-                else:
-                    subprocess.run(["brctl", "download", str(p)], check=False)
+                if head_sizes.get(rel) == st_size:
+                    head_blob = subprocess.run(
+                        [GIT_BIN, "show", f"HEAD:{rel}"],
+                        cwd=ROOT,
+                        env=git_env,
+                        capture_output=True,
+                        check=False,
+                    )
+                    if head_blob.returncode == 0 and len(head_blob.stdout) == st_size:
+                        p.unlink(missing_ok=True)
+                        p.write_bytes(head_blob.stdout)
+                        continue
+                subprocess.run(["brctl", "download", str(p)], check=False)
 
 
 def _collect_stageable_files(paths: list[str]) -> list[str]:
     """Return non-dataless changed or untracked relative file paths under the requested scopes."""
-    proc = run(["git", "status", "--porcelain", "-z", "-uall", "--", *paths], check=False)
+    proc = run(["git", "status", "--porcelain", "-z", "-uall", "--", *_status_pathspecs(paths)], check=False)
     if proc.returncode != 0:
         return paths
     tokens = proc.stdout.split("\0")
@@ -163,23 +250,23 @@ def _collect_stageable_files(paths: list[str]) -> list[str]:
 
 
 def _clear_stale_git_lock(max_age_sec: int = 120) -> None:
-    """Remove orphaned .git/index.lock and unmerged index state from crashed git runs."""
-    idx_lock = ROOT / ".git" / "index.lock"
-    if idx_lock.exists():
-        try:
-            age = time.time() - idx_lock.stat().st_mtime
-        except OSError:
-            age = 0
-        if age >= max_age_sec:
-            ps = subprocess.run(["pgrep", "-x", "git"], capture_output=True, text=True, check=False)
-            if not ps.stdout.strip():
-                idx_lock.unlink(missing_ok=True)
-                print(f"Removed stale .git/index.lock (age {int(age)}s).", flush=True)
+    """Remove orphaned index.lock files from crashed git runs."""
+    for idx_lock in (SYNC_GIT_DIR / "index.lock", ROOT / ".git" / "index.lock"):
+        if idx_lock.exists():
+            try:
+                age = time.time() - idx_lock.stat().st_mtime
+            except OSError:
+                age = 0
+            if age >= max_age_sec:
+                ps = subprocess.run(["pgrep", "-x", "git"], capture_output=True, text=True, check=False)
+                if not ps.stdout.strip():
+                    idx_lock.unlink(missing_ok=True)
+                    print(f"Removed stale {idx_lock.name} (age {int(age)}s).", flush=True)
 
 
 def _recover_unmerged_index() -> None:
-    """Clear leftover rebase/merge/unmerged index states before pulling and rebuilding."""
-    if (ROOT / ".git" / "rebase-merge").exists() or (ROOT / ".git" / "rebase-apply").exists():
+    """Clear leftover rebase/merge/unmerged index states before syncing and rebuilding."""
+    if (SYNC_GIT_DIR / "rebase-merge").exists() or (SYNC_GIT_DIR / "rebase-apply").exists():
         run(["git", "rebase", "--abort"], check=False)
     unmerged = run(["git", "diff", "--name-only", "--diff-filter=U"], check=False)
     if unmerged.stdout.strip():
@@ -188,58 +275,32 @@ def _recover_unmerged_index() -> None:
 
 
 def _repair_broken_git_metadata() -> None:
-    """Repair empty or iCloud-evicted git metadata stubs that break git before materialization."""
+    """Ensure CNAME and local repo metadata files remain non-empty."""
+    _ensure_sync_git_dir()
     git_dir = ROOT / ".git"
-    if not git_dir.is_dir():
-        return
+    if git_dir.is_dir():
+        def _needs_repair(p: Path) -> bool:
+            if _is_dataless(p):
+                return True
+            try:
+                return p.exists() and p.is_file() and p.stat().st_size == 0
+            except OSError:
+                return True
 
-    def _needs_repair(p: Path) -> bool:
-        if _is_dataless(p):
-            return True
-        try:
-            return p.exists() and p.is_file() and p.stat().st_size == 0
-        except OSError:
-            return True
-
-    defaults = {
-        git_dir / "HEAD": "ref: refs/heads/main\n",
-        git_dir / "description": "Unnamed repository; edit this file 'description' to name the repository.\n",
-        git_dir / "info" / "exclude": "# git ls-files --others --exclude-from=.git/info/exclude\n*~\n.[oa]\n",
-        git_dir / "refs" / "remotes" / "origin" / "HEAD": "ref: refs/remotes/origin/main\n",
-        git_dir / "config": (
-            "[core]\n"
-            "\trepositoryformatversion = 0\n"
-            "\tfilemode = true\n"
-            "\tbare = false\n"
-            "\tlogallrefupdates = true\n"
-            "\tignorecase = true\n"
-            "\tprecomposeunicode = true\n"
-            '[remote "origin"]\n'
-            "\turl = https://github.com/laynef/manoftechllc.git\n"
-            "\tfetch = +refs/heads/*:refs/remotes/origin/*\n"
-            '[branch "main"]\n'
-            '\tremote = origin\n'
-            "\tmerge = refs/heads/main\n"
-        ),
-    }
-    for path, content in defaults.items():
-        if not path.exists() or _needs_repair(path):
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.unlink(missing_ok=True)
-            path.write_text(content, encoding="utf-8")
-
-    hooks_dir = git_dir / "hooks"
-    if hooks_dir.is_dir():
-        for p in hooks_dir.glob("*.sample"):
-            if _needs_repair(p):
-                p.unlink(missing_ok=True)
-
-    info_refs = git_dir / "info" / "refs"
-    if info_refs.exists() and _needs_repair(info_refs):
-        info_refs.unlink(missing_ok=True)
+        defaults = {
+            git_dir / "HEAD": "ref: refs/heads/main\n",
+            git_dir / "description": "Unnamed repository; edit this file 'description' to name the repository.\n",
+            git_dir / "info" / "exclude": "# git ls-files --others --exclude-from=.git/info/exclude\n*~\n.[oa]\n",
+            git_dir / "refs" / "remotes" / "origin" / "HEAD": "ref: refs/remotes/origin/main\n",
+        }
+        for path, content in defaults.items():
+            if not path.exists() or _needs_repair(path):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.unlink(missing_ok=True)
+                path.write_text(content, encoding="utf-8")
 
     cname = ROOT / "CNAME"
-    if not cname.exists() or _needs_repair(cname):
+    if not cname.exists() or _is_dataless(cname):
         cname.unlink(missing_ok=True)
         cname.write_text("manoftechllc.com\n", encoding="utf-8")
 
@@ -256,14 +317,18 @@ def main() -> int:
     _repair_broken_git_metadata()
     _clear_stale_git_lock()
     _recover_unmerged_index()
-
-    # Keep working tree clean with remote commits first
-    pull = run(["git", "pull", "--rebase", "--autostash", "origin", "main"], check=False)
-    if pull.returncode != 0:
-        print(pull.stdout, pull.stderr, file=sys.stderr)
-        _recover_unmerged_index()
-
     _ensure_materialized_dirs()
+
+    # Keep SYNC_GIT_DIR aligned with origin/main without tripping over iCloud files
+    fetch = run(["git", "fetch", "--depth=2", "origin", "main"], check=False)
+    if fetch.returncode == 0:
+        head_sha = run(["git", "rev-parse", "HEAD"], check=False).stdout.strip()
+        fetch_sha = run(["git", "rev-parse", "FETCH_HEAD"], check=False).stdout.strip()
+        if fetch_sha and head_sha != fetch_sha:
+            ff = run(["git", "merge", "--ff-only", "FETCH_HEAD"], check=False)
+            if ff.returncode != 0:
+                run(["git", "reset", "--soft", fetch_sha], check=False)
+
     run([sys.executable, str(SCRIPTS / "build_catalog.py")])
     run([sys.executable, str(SCRIPTS / "sync_live_catalog.py")])
 
@@ -275,10 +340,8 @@ def main() -> int:
     # Restore timestamp-only catalog drift immediately so empty commits never happen
     if not cat_semantic_changed:
         run(["git", "checkout", "--", CATALOG_REL], check=False)
-        status_other = run(
-            ["git", "status", "--porcelain", "--", "data", "assets", "css", "js", "scripts", "*.html", "p", "go", "markets"],
-            check=False,
-        )
+        other_scopes = _status_pathspecs(["data", "assets", "css", "js", "scripts", "*.html", "p", "go", "markets"])
+        status_other = run(["git", "status", "--porcelain", "--", *other_scopes], check=False)
         if not status_other.stdout.strip():
             print("Real-time sync complete: catalog & assets already match origin/main.")
             return 0
@@ -292,12 +355,8 @@ def main() -> int:
         if _semantic_digest(head_links) == _semantic_digest(links_path.read_text(encoding="utf-8")):
             run(["git", "checkout", "--", LINKS_REL], check=False)
 
-    diff = run(
+    diff_scopes = _status_pathspecs(
         [
-            "git",
-            "status",
-            "--porcelain",
-            "--",
             "data",
             "assets",
             "css",
@@ -318,6 +377,7 @@ def main() -> int:
             "site.webmanifest",
         ]
     )
+    diff = run(["git", "status", "--porcelain", "--", *diff_scopes])
     changed_files = [
         line.strip()
         for line in diff.stdout.splitlines()
