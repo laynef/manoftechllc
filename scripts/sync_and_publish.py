@@ -202,6 +202,7 @@ def _repair_broken_git_metadata() -> None:
             return True
 
     defaults = {
+        git_dir / "HEAD": "ref: refs/heads/main\n",
         git_dir / "description": "Unnamed repository; edit this file 'description' to name the repository.\n",
         git_dir / "info" / "exclude": "# git ls-files --others --exclude-from=.git/info/exclude\n*~\n.[oa]\n",
         git_dir / "refs" / "remotes" / "origin" / "HEAD": "ref: refs/remotes/origin/main\n",
