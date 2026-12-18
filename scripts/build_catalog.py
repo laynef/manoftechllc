@@ -6,6 +6,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import os
 import re
 import sys
 from datetime import datetime, timezone
@@ -36,9 +37,21 @@ PRIORITY_RUSH_STRIPE_URL = "https://buy.stripe.com/4gM5kC9yx4RB6U60Ho9k41y"
 HIDDEN_OR_DELETED_PAYHIP_SLUGS = {"ngsvb", "jo1pa", "vnu9f", "fz9bv"}
 
 
+def _is_dataless(p: Path) -> bool:
+    """Return True when a macOS APFS path is iCloud-evicted (SF_DATALESS) and unsafe for blocking reads."""
+    try:
+        return bool(getattr(os.lstat(p), "st_flags", 0) & 0x40000000)
+    except OSError:
+        return False
+
+
+def _is_ready_file(p: Path) -> bool:
+    return p.is_file() and not _is_dataless(p)
+
+
 def resolve_latest_live_csv() -> Path:
     candidates = sorted(
-        PIPELINE_DIR.glob("LIVE_AND_SUBMITTED_PRODUCTS_*.csv"),
+        (p for p in PIPELINE_DIR.glob("LIVE_AND_SUBMITTED_PRODUCTS_*.csv") if _is_ready_file(p)),
         key=lambda p: p.name,
         reverse=True,
     )
@@ -444,8 +457,8 @@ def classify_book_category(title: str) -> str:
 
 def build_books_catalog() -> list[dict]:
     live_csv = resolve_latest_live_csv()
-    c1 = list(csv.DictReader(CHANNEL_CSV.open(newline="", encoding="utf-8-sig"))) if CHANNEL_CSV.exists() else []
-    c2 = list(csv.DictReader(live_csv.open(newline="", encoding="utf-8-sig"))) if live_csv.exists() else []
+    c1 = list(csv.DictReader(CHANNEL_CSV.open(newline="", encoding="utf-8-sig"))) if _is_ready_file(CHANNEL_CSV) else []
+    c2 = list(csv.DictReader(live_csv.open(newline="", encoding="utf-8-sig"))) if _is_ready_file(live_csv) else []
 
     by_url: dict[str, dict] = {}
     for row in c1:
@@ -578,13 +591,13 @@ def build_books_catalog() -> list[dict]:
     }
     # Merge verified public live additions from payhip_live_ledger.json (albums, comic vaults, bundles)
     packets_by_id: dict[str, dict] = {}
-    if DIRECT_PACKETS_JSON.exists():
+    if _is_ready_file(DIRECT_PACKETS_JSON):
         dp_raw = json.loads(DIRECT_PACKETS_JSON.read_text(encoding="utf-8"))
         for pkt in dp_raw.get("bundles", []):
             if pkt.get("bundle_id"):
                 packets_by_id[pkt["bundle_id"]] = pkt
 
-    if PAYHIP_LIVE_LEDGER.exists():
+    if _is_ready_file(PAYHIP_LIVE_LEDGER):
         plive = json.loads(PAYHIP_LIVE_LEDGER.read_text(encoding="utf-8"))
         for key, rec in plive.items():
             if not isinstance(rec, dict):
@@ -638,7 +651,7 @@ def build_books_catalog() -> list[dict]:
                     by_url[url]["description"] = pitch
 
     # Merge published_active single-book/album releases from payhip_published_ledger.json
-    if PAYHIP_PUBLISHED_LEDGER.exists():
+    if _is_ready_file(PAYHIP_PUBLISHED_LEDGER):
         try:
             raw_ppub = PAYHIP_PUBLISHED_LEDGER.read_text(encoding="utf-8")
             ppub = json.loads(raw_ppub) if raw_ppub.strip() else {}
@@ -679,7 +692,7 @@ def build_books_catalog() -> list[dict]:
 
     # Merge and normalize wide Books2Read UBL releases from d2d_published_ledger.json
     used_ids_ci = {v["id"].casefold() for v in by_url.values()}
-    if D2D_PUBLISHED_LEDGER.exists():
+    if _is_ready_file(D2D_PUBLISHED_LEDGER):
         dpub = json.loads(D2D_PUBLISHED_LEDGER.read_text(encoding="utf-8"))
         for key, rec in dpub.items():
             if not isinstance(rec, dict):
@@ -764,7 +777,7 @@ def build_books_catalog() -> list[dict]:
         for v in by_url.values()
         if v.get("id", "").startswith("payhip-")
     }
-    if GUMROAD_LIVE_LEDGER.exists():
+    if _is_ready_file(GUMROAD_LIVE_LEDGER):
         glive = json.loads(GUMROAD_LIVE_LEDGER.read_text(encoding="utf-8"))
         for gkey, grec in glive.items():
             if not isinstance(grec, dict) or grec.get("status") != "published":
@@ -837,7 +850,7 @@ def build_books_catalog() -> list[dict]:
         return re.sub(r"[^a-z0-9]+", " ", t).strip()
 
     b2r_by_ubl: dict[str, dict] = {}
-    if B2R_LIVE_STORES.exists():
+    if _is_ready_file(B2R_LIVE_STORES):
         b2r_raw = json.loads(B2R_LIVE_STORES.read_text(encoding="utf-8"))
         for slug, rec in (b2r_raw.get("by_slug") or {}).items():
             if not isinstance(rec, dict):
@@ -928,6 +941,8 @@ def convert_images() -> dict[str, str]:
     studio_map = {}
     if STUDIO_DIR.exists():
         for png in sorted(STUDIO_DIR.glob("*.png")):
+            if not _is_ready_file(png):
+                continue
             out = ASSETS_STUDIO / f"{png.stem}.webp"
             if not out.exists() or png.stat().st_mtime > out.stat().st_mtime:
                 with Image.open(png) as im:
@@ -941,9 +956,9 @@ def convert_images() -> dict[str, str]:
 
 
 def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
-    if not PRINTS_JSON.exists():
+    if not _is_ready_file(PRINTS_JSON):
         prior_catalog = DATA_DIR / "catalog.json"
-        if prior_catalog.exists():
+        if _is_ready_file(prior_catalog):
             prior_prints = json.loads(prior_catalog.read_text(encoding="utf-8")).get("prints", [])
             print(f"[prints] {PRINTS_JSON} not found; preserving {len(prior_prints)} existing prints from catalog.json.")
             return prior_prints
@@ -964,7 +979,7 @@ def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
 
     stripe_by_sku: dict[str, str] = {}
     bundles_raw: list[dict] = []
-    if STRIPE_EXPORT_JSON.exists():
+    if _is_ready_file(STRIPE_EXPORT_JSON):
         sp = json.loads(STRIPE_EXPORT_JSON.read_text(encoding="utf-8"))
         for row in sp.get("products", []):
             if row.get("sku") and row.get("payment_link"):
@@ -1176,7 +1191,7 @@ def build_prints_catalog(studio_map: dict[str, str]) -> list[dict]:
         out.append(entry)
 
     # Also include Instant Digital STL/3MF Creator Packs from digital_products.json
-    if DIGITAL_PRINTS_JSON.exists():
+    if _is_ready_file(DIGITAL_PRINTS_JSON):
         dig_raw = json.loads(DIGITAL_PRINTS_JSON.read_text(encoding="utf-8"))
         for d in dig_raw.get("digital_products", []):
             dsku = str(d.get("sku") or "").strip()
@@ -1784,7 +1799,7 @@ def attach_software_galleries(software: list[dict], sw_galleries: dict[str, list
 def _collect_ai_scene_targets(software: list[dict], books: list[dict]) -> list[dict]:
     """Build lightweight metadata records for all items needing bespoke local sd-turbo scenes."""
     targets: list[dict] = [*software, *books]
-    if PRINTS_JSON.exists():
+    if _is_ready_file(PRINTS_JSON):
         raw = json.loads(PRINTS_JSON.read_text(encoding="utf-8"))
         for p in raw.get("products", []):
             targets.append({
@@ -1795,7 +1810,7 @@ def _collect_ai_scene_targets(software: list[dict], books: list[dict]) -> list[d
                 "filament": p.get("filament", "Black PLA"),
                 "isBundle": False,
             })
-    if STRIPE_EXPORT_JSON.exists():
+    if _is_ready_file(STRIPE_EXPORT_JSON):
         sp = json.loads(STRIPE_EXPORT_JSON.read_text(encoding="utf-8"))
         for b in sp.get("bundles", []):
             bsku = str(b.get("id") or "").strip()
@@ -1807,7 +1822,7 @@ def _collect_ai_scene_targets(software: list[dict], books: list[dict]) -> list[d
                     "title": b.get("name") or bsku,
                     "isBundle": True,
                 })
-    if DIGITAL_PRINTS_JSON.exists():
+    if _is_ready_file(DIGITAL_PRINTS_JSON):
         dg = json.loads(DIGITAL_PRINTS_JSON.read_text(encoding="utf-8"))
         for d in dg.get("digital_products", []):
             dsku = str(d.get("sku") or "").strip()
@@ -1883,12 +1898,39 @@ def _preserve_live_software_state(software: list[dict]) -> list[dict]:
     return software
 
 
+def _preserve_live_books_state(books: list[dict]) -> list[dict]:
+    """Preserve books backed by ledgers when external ledger files are temporarily iCloud-evicted."""
+    prior_file = DATA_DIR / "catalog.json"
+    if not _is_ready_file(prior_file):
+        return books
+    try:
+        prior_books = json.loads(prior_file.read_text(encoding="utf-8")).get("books", [])
+    except Exception:
+        return books
+    if not isinstance(prior_books, list):
+        return books
+    seen_ids = {str(b.get("id") or "").casefold() for b in books if isinstance(b, dict)}
+    seen_urls = {str(b.get("url") or "").strip() for b in books if isinstance(b, dict) and b.get("url")}
+    for prev in prior_books:
+        if not isinstance(prev, dict) or not prev.get("id"):
+            continue
+        pid = str(prev["id"])
+        purl = str(prev.get("url") or "").strip()
+        if pid.casefold() in seen_ids or (purl and purl in seen_urls):
+            continue
+        books.append(prev)
+        seen_ids.add(pid.casefold())
+        if purl:
+            seen_urls.add(purl)
+    return books
+
+
 def main() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     studio_map = convert_images()
 
     software = _preserve_live_software_state(build_software_catalog())
-    books = build_books_catalog()
+    books = _preserve_live_books_state(build_books_catalog())
     local_ai_studio.ensure_ai_scenes(_collect_ai_scene_targets(software, books))
 
     sw_galleries = media_builder.build_software_galleries()
