@@ -68,6 +68,16 @@ def _rel(path: Path) -> str:
     return path.relative_to(ROOT).as_posix()
 
 
+def _is_hydrated(p: Path | None) -> bool:
+    if p is None:
+        return False
+    try:
+        st = p.lstat()
+        return p.exists() and (getattr(st, "st_flags", 0) & 0x40000000) == 0
+    except OSError:
+        return False
+
+
 def _save_webp_img(
     img: Image.Image,
     dst: Path,
@@ -105,8 +115,8 @@ def _save_webp_path(
     quality: int = 84,
     badge_text: str | None = None,
 ) -> str | None:
-    if not src.exists():
-        return None
+    if not _is_hydrated(src):
+        return _rel(dst) if (dst.exists() and dst.stat().st_size > 1500) else None
     if dst.exists() and dst.stat().st_size > 1500 and src.stat().st_mtime <= dst.stat().st_mtime:
         return _rel(dst)
     try:
@@ -143,7 +153,9 @@ def _render_pdf_pages(
     badge_text: str | None = None,
 ) -> list[str]:
     """Render specific 1-based PDF pages cleanly using Ghostscript into unique WebPs."""
-    if not pdf_path.exists() or not os.path.exists(GS_BIN):
+    if not os.path.exists(GS_BIN) or not _is_hydrated(pdf_path):
+        if all(p.exists() and p.stat().st_size > 1500 for p in out_paths):
+            return [_rel(p) for p in out_paths]
         return []
 
     # Return cached immediately if all target outputs exist
@@ -190,7 +202,7 @@ def _render_pdf_pages(
 
 
 def _pdf_from_zip(zip_path: Path, inner_pdf: str, target_dir: Path) -> Path | None:
-    if not zip_path.exists():
+    if not _is_hydrated(zip_path):
         return None
     out_pdf = target_dir / Path(inner_pdf).name
     try:
@@ -387,6 +399,8 @@ def _build_kdp_book_gallery(item: dict, pub_key: str) -> list[str]:
         if not out:
             epubs = sorted(kdp_dir.glob("*.epub"))
             for ep in epubs:
+                if not _is_hydrated(ep):
+                    continue
                 try:
                     with zipfile.ZipFile(ep) as zf:
                         cov_names = [
@@ -503,7 +517,7 @@ def _build_music_album_gallery(item: dict, dynamic_music_map: dict[str, tuple[st
 
     # Slide 1: 3000x3000 Square Album Cover
     cov_im = None
-    if cov.exists():
+    if _is_hydrated(cov):
         s = _save_webp_path(cov, ASSETS_BOOKS / f"{bid}-01-cover.webp")
         if s:
             out.append(s)
@@ -514,13 +528,13 @@ def _build_music_album_gallery(item: dict, dynamic_music_map: dict[str, tuple[st
             cov_im = None
 
     # Slide 2: 1920x1080 Widescreen Album Stage Artwork
-    if wide.exists():
+    if _is_hydrated(wide):
         s = _save_webp_path(wide, ASSETS_BOOKS / f"{bid}-02-stage.webp")
         if s:
             out.append(s)
 
     # Slide 3 & 4: Tracklist + Audio Specs & License rendered directly from ALBUM_INFO_AND_LICENSE.txt
-    if zip_path.exists():
+    if _is_hydrated(zip_path):
         try:
             with zipfile.ZipFile(zip_path) as zf:
                 if not cov.exists() and "cover.jpg" in zf.namelist():
@@ -1326,7 +1340,7 @@ def build_all_book_galleries(books: list[dict]) -> dict[str, list[str]]:
     """Build unique per-product WebP galleries for every book, album, and vault item."""
     ASSETS_BOOKS.mkdir(parents=True, exist_ok=True)
     def _safe_load_dict(fp):
-        if not fp.exists():
+        if not _is_hydrated(fp):
             return {}
         try:
             raw = fp.read_text(encoding="utf-8")
@@ -1377,8 +1391,8 @@ def build_all_book_galleries(books: list[dict]) -> dict[str, list[str]]:
         music_ids.add(mbid)
 
     payhip_live_path = WD_OUTPUT / "payhip_live_ledger.json"
-    if payhip_live_path.exists():
-        plive = json.loads(payhip_live_path.read_text())
+    plive = _safe_load_dict(payhip_live_path)
+    if plive:
         for k, v in plive.items():
             if not isinstance(v, dict) or "DIRECT_MUSIC_" not in k:
                 continue
@@ -1390,17 +1404,17 @@ def build_all_book_galleries(books: list[dict]) -> dict[str, list[str]]:
 
     wide_staged_path = WD_OUTPUT / "wide_staged_ledger.json"
     gumroad_live_path = WD_OUTPUT / "gumroad_live_ledger.json"
-    if gumroad_live_path.exists():
+    glive = _safe_load_dict(gumroad_live_path)
+    if glive:
         gid_by_staged_id: dict[str, str] = {}
-        if wide_staged_path.exists():
-            ws = json.loads(wide_staged_path.read_text())
+        ws = _safe_load_dict(wide_staged_path)
+        if ws:
             for wk, wv in ws.items():
                 if isinstance(wv, dict) and wk.startswith("gumroad|DIRECT_MUSIC_"):
                     wurl = str(wv.get("url") or "")
                     if "/products/" in wurl:
                         gs = wurl.split("/products/", 1)[-1].split("/", 1)[0].casefold()
                         gid_by_staged_id[gs] = wk
-        glive = json.loads(gumroad_live_path.read_text())
         for gk, gv in glive.items():
             if not isinstance(gv, dict) or gv.get("status") != "published":
                 continue
