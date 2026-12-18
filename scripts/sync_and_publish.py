@@ -95,10 +95,10 @@ def _head_text(rel_path: str) -> str | None:
 
 
 def _is_dataless(p: Path) -> bool:
-    """Return True if a macOS APFS file is iCloud-evicted (UF_DATALESS) and unsafe for synchronous git reads."""
+    """Return True if a macOS APFS file is iCloud-evicted (SF_DATALESS 0x40000000) and unsafe for synchronous git reads."""
     try:
         st = os.lstat(p)
-        return bool(getattr(st, "st_flags", 0) & getattr(stat, "UF_DATALESS", 0x40000000))
+        return bool(getattr(st, "st_flags", 0) & 0x40000000)
     except OSError:
         return False
 
@@ -187,6 +187,62 @@ def _recover_unmerged_index() -> None:
         print("Recovered leftover unmerged index state cleanly.", flush=True)
 
 
+def _repair_broken_git_metadata() -> None:
+    """Repair empty or iCloud-evicted git metadata stubs that break git before materialization."""
+    git_dir = ROOT / ".git"
+    if not git_dir.is_dir():
+        return
+
+    def _needs_repair(p: Path) -> bool:
+        if _is_dataless(p):
+            return True
+        try:
+            return p.exists() and p.is_file() and p.stat().st_size == 0
+        except OSError:
+            return True
+
+    defaults = {
+        git_dir / "description": "Unnamed repository; edit this file 'description' to name the repository.\n",
+        git_dir / "info" / "exclude": "# git ls-files --others --exclude-from=.git/info/exclude\n*~\n.[oa]\n",
+        git_dir / "refs" / "remotes" / "origin" / "HEAD": "ref: refs/remotes/origin/main\n",
+        git_dir / "config": (
+            "[core]\n"
+            "\trepositoryformatversion = 0\n"
+            "\tfilemode = true\n"
+            "\tbare = false\n"
+            "\tlogallrefupdates = true\n"
+            "\tignorecase = true\n"
+            "\tprecomposeunicode = true\n"
+            '[remote "origin"]\n'
+            "\turl = https://github.com/laynef/manoftechllc.git\n"
+            "\tfetch = +refs/heads/*:refs/remotes/origin/*\n"
+            '[branch "main"]\n'
+            '\tremote = origin\n'
+            "\tmerge = refs/heads/main\n"
+        ),
+    }
+    for path, content in defaults.items():
+        if not path.exists() or _needs_repair(path):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.unlink(missing_ok=True)
+            path.write_text(content, encoding="utf-8")
+
+    hooks_dir = git_dir / "hooks"
+    if hooks_dir.is_dir():
+        for p in hooks_dir.glob("*.sample"):
+            if _needs_repair(p):
+                p.unlink(missing_ok=True)
+
+    info_refs = git_dir / "info" / "refs"
+    if info_refs.exists() and _needs_repair(info_refs):
+        info_refs.unlink(missing_ok=True)
+
+    cname = ROOT / "CNAME"
+    if not cname.exists() or _needs_repair(cname):
+        cname.unlink(missing_ok=True)
+        cname.write_text("manoftechllc.com\n", encoding="utf-8")
+
+
 def main() -> int:
     LOCK_FILE.parent.mkdir(parents=True, exist_ok=True)
     lock_fh = LOCK_FILE.open("w", encoding="utf-8")
@@ -196,6 +252,7 @@ def main() -> int:
         print("Sync already running in another process; skipping overlapping trigger.")
         return 0
 
+    _repair_broken_git_metadata()
     _clear_stale_git_lock()
     _recover_unmerged_index()
 

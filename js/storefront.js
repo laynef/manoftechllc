@@ -12,9 +12,11 @@ import {
   trackAddToCart,
   trackBeginCheckout,
   trackEvent,
+  trackRemoveFromCart,
+  trackViewCart,
   trackSearch,
   trackViewItem,
-} from "./analytics.js?v=4";
+} from "./analytics.js?v=5";
 
 const PAGE_SIZE = 36;
 const PRODUCT_LANG_NAMES = {
@@ -715,7 +717,7 @@ export async function initStorefront(rootPrefix = "") {
     const downloadAssetLink = document.createElement("a");
     downloadAssetLink.className = "btn btn-secondary";
     downloadAssetLink.target = "_blank";
-    downloadAssetLink.rel = "noopener";
+    downloadAssetLink.rel = "noopener noreferrer";
     downloadAssetLink.setAttribute("download", "");
     downloadAssetLink.textContent = "Open / Save Current Image";
 
@@ -797,7 +799,7 @@ export async function initStorefront(rootPrefix = "") {
         a.className = isAddon ? "btn btn-secondary" : "btn btn-primary";
         a.href = localizeProductUrl({ ...item, url: lnk.url, asin: lnk.asin || item.asin }, state.locale.lang, state.locale.country);
         a.target = "_blank";
-        a.rel = "noopener";
+        a.rel = "noopener noreferrer";
         a.textContent = lnk.label;
         actionsEl.append(a);
       });
@@ -806,7 +808,7 @@ export async function initStorefront(rootPrefix = "") {
       a.className = "btn btn-primary";
       a.href = localizeProductUrl(item, state.locale.lang, state.locale.country);
       a.target = "_blank";
-      a.rel = "noopener";
+      a.rel = "noopener noreferrer";
       a.textContent = t(state.locale.lang, "buyDigital");
       actionsEl.append(a);
     }
@@ -962,7 +964,7 @@ export async function initStorefront(rootPrefix = "") {
         ma.className = "market-pill";
         ma.href = localizeProductUrl({ ...item, url: lnk.url, asin: lnk.asin || item.asin }, state.locale.lang, state.locale.country);
         ma.target = "_blank";
-        ma.rel = "noopener";
+        ma.rel = "noopener noreferrer";
         ma.textContent = String(lnk.label || "Buy")
           .replace("Buy Now · Stripe Checkout (Use XMAS20)", "Stripe Instant")
           .replace("Add 2-3 Day Rush Priority Shipping ($9.95)", "2-3D Rush ($9.95)");
@@ -979,7 +981,7 @@ export async function initStorefront(rootPrefix = "") {
         goPill.className = "market-pill market-pill-go";
         goPill.href = `go/${encodeURIComponent(item.id)}/`;
         goPill.target = "_blank";
-        goPill.rel = "noopener";
+        goPill.rel = "noopener noreferrer";
         goPill.textContent = "Share /go/";
         mWrap.append(goPill);
       }
@@ -1008,7 +1010,7 @@ export async function initStorefront(rootPrefix = "") {
       buyLink.className = "btn btn-primary";
       buyLink.href = item.stripeUrl;
       buyLink.target = "_blank";
-      buyLink.rel = "noopener";
+      buyLink.rel = "noopener noreferrer";
       buyLink.textContent = "Buy Now · Stripe";
       buyLink.setAttribute("aria-label", `Buy Now · Stripe — ${item.title}`);
       footer.append(buyLink);
@@ -1042,7 +1044,7 @@ export async function initStorefront(rootPrefix = "") {
       link.className = "btn btn-primary";
       link.href = primaryUrl;
       link.target = "_blank";
-      link.rel = "noopener";
+      link.rel = "noopener noreferrer";
       link.textContent = item.links?.[0]?.label || t(state.locale.lang, "buyDigital");
       link.setAttribute("aria-label", `${link.textContent}: ${item.title}`);
       footer.append(link);
@@ -1186,6 +1188,7 @@ export async function initStorefront(rootPrefix = "") {
       decBtn.addEventListener("click", () => {
         if (qty > 1) state.cart[sku] = qty - 1;
         else delete state.cart[sku];
+        trackRemoveFromCart(item, 1);
         saveCart();
         renderCartSummary();
       });
@@ -1212,7 +1215,7 @@ export async function initStorefront(rootPrefix = "") {
         buyA.className = "btn btn-primary cart-mini-btn";
         buyA.href = item.stripeUrl;
         buyA.target = "_blank";
-        buyA.rel = "noopener";
+        buyA.rel = "noopener noreferrer";
         buyA.textContent = "Checkout Stripe";
         controls.append(buyA);
       }
@@ -1223,6 +1226,7 @@ export async function initStorefront(rootPrefix = "") {
       rmBtn.textContent = "Remove";
       rmBtn.addEventListener("click", () => {
         delete state.cart[sku];
+        trackRemoveFromCart(item, qty);
         saveCart();
         renderCartSummary();
       });
@@ -1297,6 +1301,11 @@ export async function initStorefront(rootPrefix = "") {
     clearBtn.className = "btn btn-secondary";
     clearBtn.textContent = "Clear Cart";
     clearBtn.addEventListener("click", () => {
+      for (const [sku, q] of Object.entries(state.cart)) {
+        const rmItem = bySku.get(sku);
+        const rmQty = Math.floor(Number(q) || 0);
+        if (rmItem && rmQty > 0) trackRemoveFromCart(rmItem, rmQty);
+      }
       state.cart = {};
       saveCart();
       renderCartSummary();
@@ -1310,6 +1319,13 @@ export async function initStorefront(rootPrefix = "") {
   const openCartModal = () => {
     if (!cartDialog) return;
     renderCartSummary();
+    const cartEntries = Object.entries(state.cart)
+      .map(([sku, q]) => ({ item: bySku.get(sku), qty: Math.floor(Number(q) || 0) }))
+      .filter((entry) => entry.item && entry.qty > 0);
+    if (cartEntries.length) {
+      const cartTotal = cartEntries.reduce((sum, entry) => sum + Number(entry.item.priceUsd || 0) * entry.qty, 0);
+      trackViewCart(cartEntries, cartTotal);
+    }
     const countryInput = document.getElementById("order-country");
     if (countryInput && !countryInput.value) {
       countryInput.value = getCountryName(state.locale.country, state.locale.lang);
@@ -1329,6 +1345,7 @@ export async function initStorefront(rootPrefix = "") {
     state.shownLimit = PAGE_SIZE;
     populateFilters();
     renderCatalog();
+    trackEvent("filter_catalog", { filter_type: "division", filter_value: state.division });
   };
 
   tabs.forEach((tab, idx) => {
@@ -1378,6 +1395,7 @@ export async function initStorefront(rootPrefix = "") {
       c.setAttribute("aria-pressed", String(c.dataset.gift === nextGift));
     }
     renderCatalog();
+    trackEvent("filter_catalog", { filter_type: "gift", filter_value: nextGift });
   };
   for (const chip of giftChips) {
     chip.addEventListener("click", () => setGiftFilter(chip.dataset.gift || "all"));
@@ -1397,6 +1415,7 @@ export async function initStorefront(rootPrefix = "") {
       }
     }
     renderCatalog();
+    trackEvent("filter_catalog", { filter_type: "material", filter_value: state.materialFilter });
   };
   for (const mc of matChips) {
     mc.addEventListener("click", () => setMaterialFilter(mc.dataset.material || "all"));

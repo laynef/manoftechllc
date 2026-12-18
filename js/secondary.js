@@ -1,5 +1,5 @@
 import { getCountryName, initLocaleControls, initResponsiveNavbar } from "./i18n.js?v=3";
-import { trackEvent } from "./analytics.js?v=4";
+import { trackEvent } from "./analytics.js?v=5";
 
 export function initSecondaryPage() {
   initResponsiveNavbar();

@@ -5,7 +5,7 @@ import {
   localizeProductUrl,
 } from "./i18n.js?v=3";
 import { createSlideGallery, createVisualGrid } from "./gallery.js?v=3";
-import { initGlobalLinkTracking, trackEvent, trackViewItem } from "./analytics.js?v=4";
+import { initGlobalLinkTracking, trackAddToCart, trackEvent, trackViewItem } from "./analytics.js?v=5";
 
 export function initProductPage(productId, rootPrefix = "../../") {
   initResponsiveNavbar();
@@ -268,17 +268,16 @@ export function initProductPage(productId, rootPrefix = "../../") {
       writeCart(cart);
       const total = Object.values(cart).reduce((a, b) => a + (Math.max(0, Math.floor(Number(b) || 0))), 0);
       pdpCartBtn.textContent = `Added! (${total} in Cart)`;
-      trackEvent("add_to_cart", {
-        currency: "USD",
-        value: Number(itemData?.priceUsd || 0),
-        items: [{
-          item_id: sku,
-          item_name: itemData?.title || pdpCartBtn.getAttribute("data-product-title") || sku,
-          item_category: itemData?.category || "3D Printed Hardware",
-          price: Number(itemData?.priceUsd || 0),
-          quantity: 1,
-        }],
-      });
+      trackAddToCart(
+        itemData || {
+          id: sku,
+          sku,
+          title: pdpCartBtn.getAttribute("data-product-title") || sku,
+          category: "3D Printed Hardware",
+          priceUsd: 0,
+        },
+        1
+      );
       window.clearTimeout(resetTimer);
       resetTimer = window.setTimeout(() => {
         pdpCartBtn.replaceChildren(

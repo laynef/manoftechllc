@@ -15,7 +15,7 @@ from typing import Callable
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_pages import atomic_write_text  # noqa: E402
+from build_pages import GA_MEASUREMENT_ID, atomic_write_text  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 DOMAIN = "https://manoftechllc.com"
@@ -89,13 +89,33 @@ def _write_redirect_page(slug: str, target_url: str, title: str, *, asin: str = 
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://www.google-analytics.com https://analytics.google.com https://region1.google-analytics.com https://www.googletagmanager.com; object-src 'none'; base-uri 'self'; upgrade-insecure-requests">
   <title>Redirecting to {esc_title} | Man Of Tech LLC</title>
-  <meta http-equiv="refresh" content="0;url={esc_url}">
+  <meta http-equiv="refresh" content="1;url={esc_url}">
   <link rel="stylesheet" href="/css/styles.css">
+  <script async src="https://www.googletagmanager.com/gtag/js?id={GA_MEASUREMENT_ID}"></script>
   <script>
     (function(){{
       var dest = {json.dumps(target_url)};{loc_js}
-      window.location.replace(dest);
+      var done = false;
+      function go(){{
+        if (done) return;
+        done = true;
+        window.location.replace(dest);
+      }}
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){{dataLayer.push(arguments);}}
+      gtag('js', new Date());
+      gtag('config', '{GA_MEASUREMENT_ID}', {{ send_page_view: false }});
+      gtag('event', 'redirect_outbound', {{
+        redirect_slug: {json.dumps(slug)},
+        destination_url: dest,
+        page_title: {json.dumps(title)},
+        transport_type: 'beacon',
+        event_callback: go
+      }});
+      setTimeout(go, 180);
     }})();
   </script>
 </head>
@@ -105,7 +125,7 @@ def _write_redirect_page(slug: str, target_url: str, title: str, *, asin: str = 
       <span class="eyebrow">Man Of Tech LLC · Official Product Redirect</span>
       <h1>{esc_title}</h1>
       <p>Redirecting you directly to the verified official storefront link:</p>
-      <p><a class="btn btn-primary" href="{esc_url}" rel="noopener">Continue to Destination &rarr;</a></p>
+      <p><a class="btn btn-primary" href="{esc_url}" rel="noopener noreferrer">Continue to Destination &rarr;</a></p>
       <p class="card-meta" style="margin-block-start: 1rem;">Destination URL: <code>{esc_url}</code></p>
     </article>
   </main>
@@ -316,7 +336,7 @@ def _build_product_detail_html(
         m_lbl = html.escape(m["label"])
         is_rush_addon = "rush priority shipping" in m["label"].lower()
         btn_cls = "btn btn-secondary" if (is_rush_addon or idx_m > 0 and item.get("stripeUrl")) else "btn btn-primary"
-        attrs = [f'class="{btn_cls}"', f'href="{m_url}"', 'target="_blank"', 'rel="noopener"', "data-market-link"]
+        attrs = [f'class="{btn_cls}"', f'href="{m_url}"', 'target="_blank"', 'rel="noopener noreferrer"', "data-market-link"]
         if m.get("asin"):
             attrs.append(f'data-asin="{html.escape(m["asin"], quote=True)}"')
         if item.get("playPackage") and "play.google.com" in m["targetUrl"]:
@@ -358,7 +378,7 @@ def _build_product_detail_html(
         market_rows.append(
             f"""<tr>
               <td>{html.escape(m['label'])} (Direct URL)</td>
-              <td><a href="{html.escape(m['targetUrl'], quote=True)}" target="_blank" rel="noopener">{html.escape(m['targetUrl'])}</a></td>
+              <td><a href="{html.escape(m['targetUrl'], quote=True)}" target="_blank" rel="noopener noreferrer">{html.escape(m['targetUrl'])}</a></td>
               <td><button type="button" class="btn-mini" data-copy-url="{html.escape(m['targetUrl'], quote=True)}">Copy</button></td>
             </tr>"""
         )
@@ -390,7 +410,7 @@ def _build_product_detail_html(
         return f"Gallery Asset {idx + 1}"
 
     fallback_imgs = "\n".join(
-        f'<figure class="visual-asset-tile"><img src="../../{html.escape(g, quote=True)}" alt="{esc_title} · {html.escape(_asset_role_label(g, i), quote=True)}" width="320" height="240" loading="lazy"><figcaption><span>{i+1}. {html.escape(_asset_role_label(g, i))}</span><a href="../../{html.escape(g, quote=True)}" target="_blank" rel="noopener" download>Save</a></figcaption></figure>'
+        f'<figure class="visual-asset-tile"><img src="../../{html.escape(g, quote=True)}" alt="{esc_title} · {html.escape(_asset_role_label(g, i), quote=True)}" width="320" height="240" loading="lazy"><figcaption><span>{i+1}. {html.escape(_asset_role_label(g, i))}</span><a href="../../{html.escape(g, quote=True)}" target="_blank" rel="noopener noreferrer" download>Save</a></figcaption></figure>'
         for i, g in enumerate(gallery)
     )
 
@@ -477,7 +497,7 @@ def _build_product_detail_html(
             {''.join(action_buttons)}
             {pdp_cart_controls}
             <a class="btn btn-secondary" href="../../markets/">All Market Links</a>
-            <a id="download-current-asset" class="btn btn-secondary" href="../../{html.escape(primary_img, quote=True)}" target="_blank" rel="noopener" download>Download Current Image</a>
+            <a id="download-current-asset" class="btn btn-secondary" href="../../{html.escape(primary_img, quote=True)}" target="_blank" rel="noopener noreferrer" download>Download Current Image</a>
             <span class="copy">
               <button type="button" class="btn btn-secondary copy-button" id="share-product-btn" data-share-url="{DOMAIN}/p/{html.escape(pid, quote=True)}/" data-share-title="{esc_title}">Share / Copy Link</button>
               <span class="tip" role="status" id="share-product-status"></span>
@@ -554,9 +574,9 @@ def build_markets_page(prefix: str, counts: dict, page_shell: Callable[..., str]
       </p>
 
       <div class="hero-actions" style="margin-block: 1rem;">
-        <a class="btn btn-primary" href="{prefix}data/links.json" target="_blank" rel="noopener" download>Download Full Links JSON</a>
+        <a class="btn btn-primary" href="{prefix}data/links.json" target="_blank" rel="noopener noreferrer" download>Download Full Links JSON</a>
         <button type="button" class="btn btn-secondary" id="export-markets-csv">Export Promo Links CSV</button>
-        <a class="btn btn-secondary" href="{prefix}merchant-feed.xml" target="_blank" rel="noopener">Google Shopping XML Feed</a>
+        <a class="btn btn-secondary" href="{prefix}merchant-feed.xml" target="_blank" rel="noopener noreferrer">Google Shopping XML Feed</a>
         <a class="btn btn-secondary" href="{prefix}go/holiday-bundle/">Test Holiday Bundle Redirect (/go/holiday-bundle/)</a>
         <a class="btn btn-secondary" href="{prefix}index.html">Back to Visual Storefront</a>
       </div>

@@ -208,7 +208,7 @@ export function createVisualGrid(item, slides, { rootPrefix = "", onSelectSlide 
     const dl = document.createElement("a");
     dl.href = `${rootPrefix}${relPath}`;
     dl.target = "_blank";
-    dl.rel = "noopener";
+    dl.rel = "noopener noreferrer";
     dl.setAttribute("download", "");
     dl.textContent = "Save";
     cap.append(lbl, dl);

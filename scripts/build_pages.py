@@ -226,6 +226,8 @@ def page_shell(
   <link rel="icon" type="image/png" sizes="192x192" href="{prefix}assets/brand/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="{prefix}assets/brand/apple-touch-icon.png">
   <link rel="manifest" href="{prefix}site.webmanifest">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://unpkg.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://www.google-analytics.com https://analytics.google.com https://region1.google-analytics.com https://www.googletagmanager.com https://raw.githubusercontent.com https://api.github.com https://pypi.org https://itunes.apple.com https://registry.npmjs.org; object-src 'none'; base-uri 'self'; form-action 'self' https://buy.stripe.com https://checkout.stripe.com https://payhip.com; upgrade-insecure-requests">
   <link rel="preconnect" href="https://buy.stripe.com" crossorigin>
   <link rel="dns-prefetch" href="https://www.googletagmanager.com">
   <meta property="og:locale" content="en_US">
@@ -337,7 +339,7 @@ def page_shell(
             <li><a href="{prefix}index.html#books">Books, Bibles &amp; Digital Libraries</a></li>
             <li><a href="{prefix}index.html#prints">ForgeLayer Studio 3D Prints</a></li>
             <li><a href="{prefix}markets/">All Product URLs &amp; Redirects Directory</a></li>
-            <li><a href="https://localkeep.ai" target="_blank" rel="noopener">Local Keep AI Platform</a></li>
+            <li><a href="https://localkeep.ai" target="_blank" rel="noopener noreferrer">Local Keep AI Platform</a></li>
           </ul>
         </div>
         <div>
@@ -422,7 +424,7 @@ def build_home(catalog: dict) -> str:
         <button type="button" class="btn btn-primary" id="copy-xmas-code-btn" data-promo="XMAS20">Copy Code: XMAS20 (20% Off)</button>
         <button type="button" class="btn btn-secondary" data-jump-gift="bundle">Shop Gift Bundles</button>
         <button type="button" class="btn btn-secondary" data-jump-gift="stripe-instant">1-Click Checkout</button>
-        <a class="btn btn-secondary" href="https://buy.stripe.com/4gM5kC9yx4RB6U60Ho9k41y" target="_blank" rel="noopener">2-3 Day Rush ($9.95)</a>
+        <a class="btn btn-secondary" href="https://buy.stripe.com/4gM5kC9yx4RB6U60Ho9k41y" target="_blank" rel="noopener noreferrer">2-3 Day Rush ($9.95)</a>
       </div>
     </section>
 
@@ -793,7 +795,7 @@ def build_privacy(prefix: str) -> str:
         <h3>Information Processed Locally or Automatically</h3>
         <ul>
           <li><strong>Browser &amp; Local Preferences:</strong> On <code>manoftechllc.com</code>, your selected language and country code are read from standard browser headers/settings (<code>navigator.languages</code>, timezone) and saved in browser <code>localStorage</code> solely to display your preferred region and currency estimate.</li>
-          <li><strong>First-Party Site Analytics (Google Analytics 4):</strong> <code>manoftechllc.com</code> uses Google Analytics 4 (Measurement ID <code>{GA_MEASUREMENT_ID}</code>, property managed by Layne Faler / Man Of Tech LLC) with standard measurement cookies (<code>_ga</code>, <code>_ga_*</code>) to understand aggregate page views, catalog searches, and outbound store link engagement. We do not use this data for third-party ad-network data sales, and you can disable analytics cookies in your browser settings or via the <a href="https://tools.google.com/dlpage/gaoptout" target="_blank" rel="noopener">Google Analytics Opt-out Browser Add-on</a>.</li>
+          <li><strong>First-Party Site Analytics (Google Analytics 4):</strong> <code>manoftechllc.com</code> uses Google Analytics 4 (Measurement ID <code>{GA_MEASUREMENT_ID}</code>, property managed by Layne Faler / Man Of Tech LLC) with standard measurement cookies (<code>_ga</code>, <code>_ga_*</code>) to understand aggregate page views, catalog searches, and outbound store link engagement. We do not use this data for third-party ad-network data sales, and you can disable analytics cookies in your browser settings or via the <a href="https://tools.google.com/dlpage/gaoptout" target="_blank" rel="noopener noreferrer">Google Analytics Opt-out Browser Add-on</a>.</li>
           <li><strong>Local-First Software &amp; Extensions:</strong> <em>Local Keep AI</em> local/offline models, <em>Hired Always</em> job autofill data, and <em>AnswerMate Pro</em> local state operate primarily on your own device. When you explicitly invoke cloud inference or sync features inside an app, prompts and account tokens are sent only to the provider you selected.</li>
           <li><strong>Static Web Hosting Logs:</strong> GitHub Pages (our static CDN provider) processes standard HTTP request metadata (IP address, user agent, timestamp) transiently for security, DDoS protection, and delivery.</li>
         </ul>

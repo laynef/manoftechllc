@@ -6,7 +6,31 @@
 export const GA_MEASUREMENT_ID = "G-W7C7J6R4MB";
 
 const EXTERNAL_MARKET_PATTERN =
-  /buy\.stripe\.com|payhip\.com|gumroad\.com|amazon\.|books2read\.com|play\.google\.com|apps\.apple\.com|apps\.microsoft\.com|github\.com|npmjs\.com|pypi\.org|chromewebstore\.google\.com/i;
+  /buy\.stripe\.com|payhip\.com|gumroad\.com|amazon\.|books2read\.com|draft2digital\.com|archive\.org|distrokid\.com|open\.spotify\.com|music\.apple\.com|soundcloud\.com|youtube\.com|youtu\.be|drive\.google\.com|ko-fi\.com|lulu\.com|ingramspark\.com|etsy\.com|ebay\.com|squarespace\.com|shopify\.com|tiktok\.com|cults3d\.com|play\.google\.com|apps\.apple\.com|apps\.microsoft\.com|github\.com|npmjs\.com|pypi\.org|chromewebstore\.google\.com/i;
+
+export function trackViewCart(items, valueUsd = 0) {
+  if (!Array.isArray(items) || !items.length) return;
+  const gaItems = items.map((entry) => {
+    const qty = Math.max(1, Number(entry.qty || entry.quantity || 1));
+    return toGaItem(entry.item || entry, qty);
+  });
+  trackEvent("view_cart", {
+    currency: "USD",
+    value: Number((Number(valueUsd) || 0).toFixed(2)),
+    items: gaItems,
+  });
+}
+
+export function trackRemoveFromCart(item, qty = 1) {
+  if (!item) return;
+  const count = Math.max(1, Number(qty) || 1);
+  const gaItem = toGaItem(item, count);
+  trackEvent("remove_from_cart", {
+    currency: "USD",
+    value: Number(((gaItem.price || 0) * count).toFixed(2)),
+    items: [gaItem],
+  });
+}
 
 /**
  * Safely emit a Google Analytics 4 event if gtag is loaded on the page.

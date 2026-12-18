@@ -4,13 +4,33 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://www.google-analytics.com https://analytics.google.com https://region1.google-analytics.com https://www.googletagmanager.com; object-src 'none'; base-uri 'self'; upgrade-insecure-requests">
   <title>Redirecting to Библия по возрастанию объёма: от кратких книг к длинным (Синодальный перевод Библии) (Books2Read (Apple/Kobo/B&amp;N)) | Man Of Tech LLC</title>
-  <meta http-equiv="refresh" content="0;url=https://books2read.com/u/5O2D1k">
+  <meta http-equiv="refresh" content="1;url=https://books2read.com/u/5O2D1k">
   <link rel="stylesheet" href="/css/styles.css">
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-W7C7J6R4MB"></script>
   <script>
     (function(){
       var dest = "https://books2read.com/u/5O2D1k";
-      window.location.replace(dest);
+      var done = false;
+      function go(){
+        if (done) return;
+        done = true;
+        window.location.replace(dest);
+      }
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      gtag('config', 'G-W7C7J6R4MB', { send_page_view: false });
+      gtag('event', 'redirect_outbound', {
+        redirect_slug: "d2d-e0pdnl-global-13",
+        destination_url: dest,
+        page_title: "\u0411\u0438\u0431\u043b\u0438\u044f \u043f\u043e \u0432\u043e\u0437\u0440\u0430\u0441\u0442\u0430\u043d\u0438\u044e \u043e\u0431\u044a\u0451\u043c\u0430: \u043e\u0442 \u043a\u0440\u0430\u0442\u043a\u0438\u0445 \u043a\u043d\u0438\u0433 \u043a \u0434\u043b\u0438\u043d\u043d\u044b\u043c (\u0421\u0438\u043d\u043e\u0434\u0430\u043b\u044c\u043d\u044b\u0439 \u043f\u0435\u0440\u0435\u0432\u043e\u0434 \u0411\u0438\u0431\u043b\u0438\u0438) (Books2Read (Apple/Kobo/B&N))",
+        transport_type: 'beacon',
+        event_callback: go
+      });
+      setTimeout(go, 180);
     })();
   </script>
 </head>
@@ -20,7 +40,7 @@
       <span class="eyebrow">Man Of Tech LLC · Official Product Redirect</span>
       <h1>Библия по возрастанию объёма: от кратких книг к длинным (Синодальный перевод Библии) (Books2Read (Apple/Kobo/B&amp;N))</h1>
       <p>Redirecting you directly to the verified official storefront link:</p>
-      <p><a class="btn btn-primary" href="https://books2read.com/u/5O2D1k" rel="noopener">Continue to Destination &rarr;</a></p>
+      <p><a class="btn btn-primary" href="https://books2read.com/u/5O2D1k" rel="noopener noreferrer">Continue to Destination &rarr;</a></p>
       <p class="card-meta" style="margin-block-start: 1rem;">Destination URL: <code>https://books2read.com/u/5O2D1k</code></p>
     </article>
   </main>

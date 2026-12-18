@@ -1,5 +1,5 @@
 import { initLocaleControls, initResponsiveNavbar } from "./i18n.js?v=3";
-import { initGlobalLinkTracking, trackEvent, trackSearch } from "./analytics.js?v=4";
+import { initGlobalLinkTracking, trackEvent, trackSearch } from "./analytics.js?v=5";
 
 export async function initMarketsDirectory(rootPrefix = "") {
   initResponsiveNavbar();
@@ -80,7 +80,7 @@ export async function initMarketsDirectory(rootPrefix = "") {
         a.textContent = url.replace("https://manoftechllc.com", "");
         if (!url.startsWith("https://manoftechllc.com")) {
           a.target = "_blank";
-          a.rel = "noopener";
+          a.rel = "noopener noreferrer";
           a.textContent = url;
         }
         const cp = document.createElement("button");

@@ -400,8 +400,19 @@ def enhance_software_gallery(item: dict, existing: list[str]) -> list[str]:
 
 def build_package_gallery(pkg_id: str, title: str, subtitle: str, url: str, install_cmd: str, features: list[str]) -> list[str]:
     slug = pkg_id.replace("/", "-")
+    cands = [
+        (ASSETS_SOFTWARE / f"{slug}-1.webp", f"/assets/software/{slug}-1.webp"),
+        (ASSETS_SOFTWARE / f"{slug}-lifestyle.webp", f"/assets/software/{slug}-lifestyle.webp"),
+        (ASSETS_SOFTWARE / f"{slug}-2.webp", f"/assets/software/{slug}-2.webp"),
+        (ASSETS_SOFTWARE / f"{slug}-3.webp", f"/assets/software/{slug}-3.webp"),
+        (ASSETS_SOFTWARE / f"{slug}-4.webp", f"/assets/software/{slug}-4.webp"),
+    ]
+    if all(p.is_file() and p.stat().st_size >= 256 for p, _ in cands):
+        return [u for _, u in cands]
+
+    s1_fp = ASSETS_SOFTWARE / f"{slug}-1.webp"
     s1 = render_showcase_card(
-        ASSETS_SOFTWARE / f"{slug}-1.webp",
+        s1_fp,
         badge="Open Source Tool · MIT License",
         title=title,
         subtitle=_trim_words(subtitle, 108),
@@ -410,8 +421,14 @@ def build_package_gallery(pkg_id: str, title: str, subtitle: str, url: str, inst
         accent=(29, 78, 216),
     )
     mock_item = {"id": pkg_id, "division": "software", "title": title, "platforms": ["Node.js / GitHub"], "category": "Developer & Open-Source Tools"}
-    with Image.open(ROOT / s1) as im1:
-        s_life = local_ai_studio.render_software_device_scene(mock_item, im1, ASSETS_SOFTWARE / f"{slug}-lifestyle.webp") or ""
+    life_fp = ASSETS_SOFTWARE / f"{slug}-lifestyle.webp"
+    s_life = f"/assets/software/{slug}-lifestyle.webp" if (life_fp.is_file() and life_fp.stat().st_size >= 256) else ""
+    if not s_life and s1_fp.is_file():
+        try:
+            with Image.open(s1_fp) as im1:
+                s_life = local_ai_studio.render_software_device_scene(mock_item, im1, life_fp) or ""
+        except Exception:
+            s_life = ""
     s2 = render_showcase_card(
         ASSETS_SOFTWARE / f"{slug}-2.webp",
         badge="Quick Start & CLI",

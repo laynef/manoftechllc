@@ -4,13 +4,33 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://www.google-analytics.com https://analytics.google.com https://region1.google-analytics.com https://www.googletagmanager.com; object-src 'none'; base-uri 'self'; upgrade-insecure-requests">
   <title>Redirecting to 循序漸進讀聖經：從最短到最長書卷 (和合本聖經) (Books2Read (Apple/Kobo/B&amp;N)) | Man Of Tech LLC</title>
-  <meta http-equiv="refresh" content="0;url=https://books2read.com/u/lKZ9Bv">
+  <meta http-equiv="refresh" content="1;url=https://books2read.com/u/lKZ9Bv">
   <link rel="stylesheet" href="/css/styles.css">
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-W7C7J6R4MB"></script>
   <script>
     (function(){
       var dest = "https://books2read.com/u/lKZ9Bv";
-      window.location.replace(dest);
+      var done = false;
+      function go(){
+        if (done) return;
+        done = true;
+        window.location.replace(dest);
+      }
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      gtag('config', 'G-W7C7J6R4MB', { send_page_view: false });
+      gtag('event', 'redirect_outbound', {
+        redirect_slug: "d2d-p16gra-global-10",
+        destination_url: dest,
+        page_title: "\u5faa\u5e8f\u6f38\u9032\u8b80\u8056\u7d93\uff1a\u5f9e\u6700\u77ed\u5230\u6700\u9577\u66f8\u5377 (\u548c\u5408\u672c\u8056\u7d93) (Books2Read (Apple/Kobo/B&N))",
+        transport_type: 'beacon',
+        event_callback: go
+      });
+      setTimeout(go, 180);
     })();
   </script>
 </head>
@@ -20,7 +40,7 @@
       <span class="eyebrow">Man Of Tech LLC · Official Product Redirect</span>
       <h1>循序漸進讀聖經：從最短到最長書卷 (和合本聖經) (Books2Read (Apple/Kobo/B&amp;N))</h1>
       <p>Redirecting you directly to the verified official storefront link:</p>
-      <p><a class="btn btn-primary" href="https://books2read.com/u/lKZ9Bv" rel="noopener">Continue to Destination &rarr;</a></p>
+      <p><a class="btn btn-primary" href="https://books2read.com/u/lKZ9Bv" rel="noopener noreferrer">Continue to Destination &rarr;</a></p>
       <p class="card-meta" style="margin-block-start: 1rem;">Destination URL: <code>https://books2read.com/u/lKZ9Bv</code></p>
     </article>
   </main>
