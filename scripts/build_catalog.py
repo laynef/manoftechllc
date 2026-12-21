@@ -34,7 +34,7 @@ B2R_LIVE_STORES = WD_OUTPUT / "b2r_live_stores.json"
 GUMROAD_LIVE_LEDGER = WD_OUTPUT / "gumroad_live_ledger.json"
 DIRECT_PACKETS_JSON = WD_OUTPUT / "direct_storefront_packets.json"
 PRIORITY_RUSH_STRIPE_URL = "https://buy.stripe.com/4gM5kC9yx4RB6U60Ho9k41y"
-HIDDEN_OR_DELETED_PAYHIP_SLUGS = {"ngsvb", "jo1pa", "vnu9f", "fz9bv"}
+HIDDEN_OR_DELETED_PAYHIP_SLUGS = {"ngsvb", "jo1pa", "vnu9f", "fz9bv", "un8mc"}
 
 
 def _is_dataless(p: Path) -> bool:
@@ -549,37 +549,8 @@ def build_books_catalog() -> list[dict]:
             }
 
         elif plat.startswith("Draft2Digital") and url.startswith("https://books2read.com/"):
-            url_clean = url.rstrip("/")
-            slug = url_clean.rsplit("/", 1)[-1]
-            if not slug or slug.lower() == "create" or "/links/ubl/create" in url_clean:
-                continue
-            title = _clean_d2d_title(row.get("Product name", "").strip())
-            price = float(row["Price per unit (USD)"]) if row.get("Price per unit (USD)", "").strip() else 4.99
-            if url_clean in by_url:
-                continue
-            used_ids_ci = {v["id"].casefold() for v in by_url.values()}
-            bid = _allocate_unique_book_id(f"d2d-{slug.lower()}", slug, used_ids_ci)
-            lcode = normalize_lang_code(row.get("Language", ""), title)
-            raw_ll = row.get("Language", "").strip()
-            if not raw_ll or (raw_ll.casefold() == "english" and lcode != "en"):
-                llabel = _LANG_CODE_DEFAULT_LABEL.get(lcode, "English")
-            else:
-                llabel = raw_ll
-            by_url[url_clean] = {
-                "id": bid,
-                "division": "books",
-                "platform": "Global Retailers (Apple Books, Kobo, B&N)",
-                "title": title,
-                "category": classify_book_category(title),
-                "language": lcode,
-                "languageLabel": llabel,
-                "priceUsd": price,
-                "format": "Wide EPUB via Books2Read (150+ countries)",
-                "description": row.get("Description", "").strip(),
-                "url": url_clean,
-                "status": "live",
-                "regions": "global",
-            }
+            # Draft2Digital account permanently closed; Books2Read UBLs return 404 or zero retailer links.
+            continue
 
     CUSTOM_BOOK_COPY = {
         "payhip-bwprs": "Complete 9-book Berean Standard Bible devotional and Scripture study collection featuring 31 Days of Unshakeable Peace, Proverbs Wisdom in 3 Minutes, 40 Days Through the Wilderness, Blue-Collar & Entrepreneur Devotional, 100 Days of Gratitude & Praise, Names & Covenant Promises of God, Rooted in Christ, The Covenant Home, and Light in the Valley.",
@@ -690,55 +661,8 @@ def build_books_catalog() -> list[dict]:
                 "regions": "global",
             }
 
-    # Merge and normalize wide Books2Read UBL releases from d2d_published_ledger.json
-    used_ids_ci = {v["id"].casefold() for v in by_url.values()}
-    if _is_ready_file(D2D_PUBLISHED_LEDGER):
-        dpub = json.loads(D2D_PUBLISHED_LEDGER.read_text(encoding="utf-8"))
-        for key, rec in dpub.items():
-            if not isinstance(rec, dict):
-                continue
-            ubl = str(rec.get("ubl") or "").strip().rstrip("/")
-            if not ubl.startswith("https://books2read.com/") or "/links/ubl/create" in ubl:
-                continue
-            raw_slug = ubl.rsplit("/", 1)[-1]
-            if not raw_slug or raw_slug.lower() == "create":
-                continue
-            raw_title = str(rec.get("title") or key).strip()
-            lang_code = normalize_lang_code(key, raw_title)
-            title = _clean_d2d_title(raw_title, key, lang_code)
-            lang_label = _infer_language_label(key, default=_LANG_CODE_DEFAULT_LABEL.get(lang_code, "English (US)"), lang_code=lang_code)
-            price_val = rec.get("price_usd", 4.99)
-            try:
-                price = float(price_val) if str(price_val).strip() else 4.99
-            except ValueError:
-                price = 4.99
-            if ubl in by_url:
-                existing_d2d = by_url[ubl]
-                existing_d2d["title"] = title
-                existing_d2d["category"] = classify_book_category(title)
-                existing_d2d["language"] = lang_code
-                existing_d2d["languageLabel"] = lang_label
-                if not existing_d2d.get("description") or "(Berean Standard Bible ed.)" in existing_d2d.get("description", ""):
-                    existing_d2d["description"] = (
-                        f"{title} — Wide distribution via Books2Read ({rec.get('channels') or 'Apple Books, Kobo, B&N, Libraries'})."
-                    )
-                continue
-            bid = _allocate_unique_book_id(f"d2d-{raw_slug.lower()}", raw_slug, used_ids_ci)
-            by_url[ubl] = {
-                "id": bid,
-                "division": "books",
-                "platform": "Global Retailers (Apple Books, Kobo, B&N)",
-                "title": title,
-                "category": classify_book_category(title),
-                "language": lang_code,
-                "languageLabel": lang_label,
-                "priceUsd": price,
-                "format": "Wide EPUB via Books2Read (150+ countries)",
-                "description": f"{title} — Wide distribution via Books2Read ({rec.get('channels') or 'Apple Books, Kobo, B&N, Libraries'}).",
-                "url": ubl,
-                "status": "live",
-                "regions": "global",
-            }
+    # Draft2Digital account permanently closed (127/142 Books2Read UBLs return HTTP 404 and remaining 15 have 0 retailer links).
+    # Keep catalog strictly focused on active Payhip, Gumroad, and Amazon Kindle checkout pages.
 
     # Filter out any accidental hidden/deleted entries from legacy CSVs
     by_url = {u: v for u, v in by_url.items() if v["id"].removeprefix("payhip-") not in HIDDEN_OR_DELETED_PAYHIP_SLUGS}
@@ -750,7 +674,6 @@ def build_books_catalog() -> list[dict]:
         "obhgl": "payhip-9h3ch",
         "dnavm": "payhip-qicz7",
         "gkzpl": "payhip-5lysd",
-        "gsdqz": "payhip-un8mc",
         "wqvice": "payhip-fdvkw",
         "clfki": "payhip-1bx0v",
         "argtrq": "payhip-wizte",
@@ -849,15 +772,8 @@ def build_books_catalog() -> list[dict]:
         t = re.sub(r"\(.*?\)", "", t).casefold()
         return re.sub(r"[^a-z0-9]+", " ", t).strip()
 
+    # Books2Read downstream store links were unpublished when Draft2Digital closed the account.
     b2r_by_ubl: dict[str, dict] = {}
-    if _is_ready_file(B2R_LIVE_STORES):
-        b2r_raw = json.loads(B2R_LIVE_STORES.read_text(encoding="utf-8"))
-        for slug, rec in (b2r_raw.get("by_slug") or {}).items():
-            if not isinstance(rec, dict):
-                continue
-            ubl_key = str(rec.get("ubl") or f"https://books2read.com/u/{slug}").strip().rstrip("/")
-            if ubl_key and isinstance(rec.get("stores"), dict):
-                b2r_by_ubl[ubl_key] = rec["stores"]
 
     _RETAIL_LABELS = {
         "Apple Books": ("Apple Books Store", "apple-books"),
